@@ -309,7 +309,7 @@ internal fun MotionSymbol(
         val press = 1f - 0.12f * push
         paint.color = color.toArgb()
         val native = drawContext.canvas.nativeCanvas
-        native.withScale(press, press, size.width / 2f, size.height / 2f) {
+        native.withScale(press, press, center.x, center.y) {
             withScale(unit, unit) {
                 glyph.render(this, fill, time.value, paint, empty, solid, pose)
             }
