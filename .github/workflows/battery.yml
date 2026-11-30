@@ -106,6 +106,7 @@ jobs:
             emulator-evidence/
             **/build/reports/androidTests/
             **/build/outputs/androidTest-results/
+            benchmark/build/outputs/connected_android_test_additional_output/
 
   sign:
     needs: [verify, emulator]

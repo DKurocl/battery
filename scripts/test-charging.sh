@@ -54,7 +54,19 @@ for iteration in $(seq 1 5); do
 done | tee emulator-evidence/cold-start-debug.txt
 test "$(grep -c '^TotalTime: [0-9][0-9]*' emulator-evidence/cold-start-debug.txt)" -eq 5
 
-./gradlew :app:generateBaselineProfile
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+if ! ./gradlew :app:generateBaselineProfile; then
+    python3 - <<'PY'
+from pathlib import Path
+from xml.etree import ElementTree as ET
+for report in Path('benchmark/build/outputs').rglob('TEST-*.xml'):
+    for failure in ET.parse(report).getroot().iter('failure'):
+        print(failure.attrib.get('message', ''))
+        print((failure.text or '')[:4000])
+PY
+    exit 1
+fi
 find app/src -path '*/generated/baselineProfiles/*.txt' -print -exec cp '{}' emulator-evidence/ ';'
 test -s emulator-evidence/baseline-prof.txt
 
