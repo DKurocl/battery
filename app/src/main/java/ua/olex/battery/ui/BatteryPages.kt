@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +40,16 @@ import java.util.Locale
 import kotlin.math.abs
 import ua.olex.battery.charging.ScreenDrain
 import ua.olex.battery.data.BatterySettings
+import ua.olex.family.Accent
+import ua.olex.family.AccentDisc
+import ua.olex.family.FamilyGroup
+import ua.olex.family.FamilyRow
+import ua.olex.family.Glyph
+import ua.olex.family.GroupTitle
+import ua.olex.family.ROW_GAP_DP
+import ua.olex.family.RollingNumber
+import ua.olex.family.RowPlace
+import ua.olex.family.Surfaces
 import ua.olex.battery.data.Health
 import ua.olex.battery.data.Reading
 import ua.olex.battery.data.Retention
@@ -76,7 +84,7 @@ internal fun NowPage(live: Live, settings: BatterySettings, systemBattery: () ->
                     }
                 } else {
                     val number = String.format(LocalConfiguration.current.locales[0], if (current > 0) "%+.0f" else "%.0f", current / 1000.0)
-                    RollingNumber("$number mA", MaterialTheme.typography.displaySmall.copy(color = ink))
+                    RollingNumber("$number mA", MaterialTheme.typography.displaySmall.copy(color = ink), tabular = true)
                 }
                 val watts = sample?.watts?.let { unit(abs(it), "W") }
                 Text(listOfNotNull(state, watts).joinToString(" · "), color = ink, style = MaterialTheme.typography.titleMedium)
@@ -107,7 +115,7 @@ internal fun ChargingPage(history: History, settings: BatterySettings, open: (Lo
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ROW_GAP_DP.dp)) {
         item {
             FamilyRow(RowPlace.Alone, "Charger check", "Rank chargers by median peak power",
-                Modifier.padding(top = 8.dp, bottom = 14.dp), leading = { AccentDisc(Glyph.ENERGY, Accent.BATTERY) }, onClick = chargers)
+                Modifier.padding(top = 8.dp, bottom = 14.dp), leading = { AccentDisc(Glyph.BOLT, Accent.BATTERY) }, onClick = chargers)
         }
         if (history.entries.isEmpty()) {
             item { EmptyState("No charging sessions", "Connect a charger to start recording.") }
@@ -219,30 +227,6 @@ internal fun SettingsPage(settings: BatterySettings, go: (Page) -> Unit, export:
 }
 
 @Composable
-internal fun PreferencePage(
-    page: Page, settings: BatterySettings, back: () -> Unit,
-    temperature: (TemperatureUnit) -> Unit, retention: (Retention) -> Unit,
-) = Sheet {
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(ROW_GAP_DP.dp)) {
-        val values = if (page == Page.TEMPERATURE) TemperatureUnit.entries.map { it.title() }
-            else Retention.entries.map { it.title() }
-        val selected = if (page == Page.TEMPERATURE) settings.temperature.ordinal else settings.retention.ordinal
-        val haptics = rememberHaptics()
-        values.forEachIndexed { index, label ->
-            FamilyRow(RowPlace(index == 0, index == values.lastIndex), label, null, selected = index == selected,
-                leading = { RadioButton(index == selected, onClick = null) }) {
-                if (index != selected) {
-                    haptics.tick()
-                    if (page == Page.TEMPERATURE) temperature(TemperatureUnit.entries[index])
-                    else retention(Retention.entries[index])
-                }
-                back()
-            }
-        }
-    }
-}
-
-@Composable
 internal fun InputPage(
     label: String, initial: String, limit: Int, numeric: Boolean = false, valid: (String) -> Boolean = { true },
     clearLabel: String? = null, save: (String) -> Unit,
@@ -276,7 +260,7 @@ private fun Metrics(rows: List<Pair<String, String?>>, alert: String? = null) {
 @Composable
 private fun Plot(title: String, values: List<Double?>) {
     if (values.count { it != null } < 2) return
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge) {
+    Surface(color = Surfaces.card, shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Trend(values, title)

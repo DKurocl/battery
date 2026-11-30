@@ -27,6 +27,13 @@ if not registry.exists():
     if root.exists() and any(root.iterdir()):
         p.error("Initialize in an empty directory or use an existing pixel-apk monorepo")
     shutil.copytree(template / "project", root, dirs_exist_ok=True)
+# Every app starts on the owner's shared look: the :family module (theme, rows, switches, morphing
+# icons, haptics, splash handoff) and its rules, copied once into the monorepo.
+kit = template.parent / "family-kit"
+if not (root / "family").exists():
+    shutil.copytree(kit, root / "family")
+    (root / "docs").mkdir(exist_ok=True)
+    shutil.copy(kit / "docs" / "FAMILY-STYLE.md", root / "docs" / "FAMILY-STYLE.md")
 apps = json.loads(registry.read_text(encoding="utf-8"))
 if module.exists() or any(x["name"] == a.name or x["package"] == a.package for x in apps):
     p.error("App slug or package already exists")

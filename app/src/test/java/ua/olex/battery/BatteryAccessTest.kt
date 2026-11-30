@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import ua.olex.battery.ui.AppTheme
+import ua.olex.family.FamilyTheme
 import ua.olex.battery.ui.BatteryScreen
 import ua.olex.battery.ui.Page
 
@@ -26,7 +26,7 @@ class BatteryAccessTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun nowHeaderActionsExposeLabelsWith48DpTargets() {
-        compose.setContent { AppTheme { BatteryScreen(Page.NOW) } }
+        compose.setContent { FamilyTheme { BatteryScreen(Page.NOW) } }
         for (label in listOf("Drain", "Settings")) {
             val action = compose.onNodeWithContentDescription(label).assertHasClickAction()
             val bounds = action.getUnclippedBoundsInRoot()
@@ -37,7 +37,7 @@ class BatteryAccessTest {
     @Test fun mainTextColorPairsMeetContrastInBothThemes() {
         compose.setContent {
             for (dark in listOf(false, true)) {
-                AppTheme(dark) {
+                FamilyTheme(dark = dark) {
                     val colors = MaterialTheme.colorScheme
                     SideEffect {
                         assertTrue(contrast(colors.onPrimaryContainer, colors.primaryContainer) >= 4.5)

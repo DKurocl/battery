@@ -1,3 +1,5 @@
+> **Where this file and [family-style.md](family-style.md) disagree, family-style.md wins.** It holds the owner's own decisions (Design Lab, 2026-11-30); this file is background and Material reference.
+
 # design.md: як зробити апку, що виглядає й поводиться як рідна апка Google на Pixel
 
 Версія файлу: 2026-11-13. Ціль: Pixel 10 Pro XL, Android 17 QPR2 (бета QPR3), Kotlin + Compose, `androidx.compose.material3:material3:1.5.0-rc01` явно поверх BOM `2026.09.00`.

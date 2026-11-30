@@ -35,7 +35,16 @@ jobs:
       - run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
       - run: |
           [[ "$APP" =~ ^[a-z][a-z0-9-]*$ ]]
-          gradle ":apps:$APP:testDebugUnitTest" ":apps:$APP:lintRelease" ":apps:$APP:assembleRelease" -Pheavy=true
+          gradle ":family:testDebugUnitTest" ":apps:$APP:testDebugUnitTest" ":apps:$APP:lintRelease" ":apps:$APP:assembleRelease" -Pheavy=true
+      # The design gate: every screen rendered light, dark and at 200 % font, as one sheet to look at before release.
+      - run: |
+          pip install pillow
+          python3 .agents/skills/pixel-apk/scripts/gallery_sheet.py . design-gallery.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app.name }}-design-gallery
+          path: design-gallery.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.app.name }}-unsigned

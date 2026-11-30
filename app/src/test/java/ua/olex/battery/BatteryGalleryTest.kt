@@ -29,7 +29,7 @@ import ua.olex.battery.model.BatteryState
 import ua.olex.battery.model.Capacity
 import ua.olex.battery.model.PlugType
 import ua.olex.battery.model.Sample
-import ua.olex.battery.ui.AppTheme
+import ua.olex.family.FamilyTheme
 import ua.olex.battery.ui.BatteryScreen
 import ua.olex.battery.ui.History
 import ua.olex.battery.ui.HistoryEntry
@@ -63,7 +63,7 @@ class BatteryGalleryTest {
         compose.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, font.value)) {
-                AppTheme(dark.value) {
+                FamilyTheme(dark = dark.value) {
                     BatteryScreen(
                         page = page.value,
                         live = if (empty.value) Live() else Live(current, points.map { it.currentUa?.div(1000.0) }, 38 * 60_000L),

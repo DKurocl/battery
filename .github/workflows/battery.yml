@@ -26,7 +26,25 @@ jobs:
       - name: Test, lint and assemble with R8
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
-        run: ./gradlew --stacktrace :core:model:test :core:data:testDebugUnitTest :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+        run: ./gradlew --stacktrace :core:model:test :core:data:testDebugUnitTest :app:testDebugUnitTest :family:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      - name: Build and record the gallery contact sheets
+        run: |
+          python3 -m venv "$RUNNER_TEMP/battery-gallery"
+          "$RUNNER_TEMP/battery-gallery/bin/pip" install 'Pillow==12.0.0'
+          gallery=app/build/reports/battery-gallery
+          sheet=.agents/skills/pixel-apk/scripts/gallery_sheet.py
+          "$RUNNER_TEMP/battery-gallery/bin/python" "$sheet" "$gallery" "$gallery/contact-sheet.png"
+          "$RUNNER_TEMP/battery-gallery/bin/python" - "$gallery" <<'PY'
+          import base64, io, pathlib, sys
+          from PIL import Image
+          folder = pathlib.Path(sys.argv[1])
+          for name in ('now-light-1', 'charging-dark-2', 'settings-dark-2', 'temperature-dark-2'):
+              with Image.open(folder / (name + '.png')) as screenshot:
+                  screenshot.thumbnail((360, 800))
+                  data = io.BytesIO()
+                  screenshot.convert('RGB').save(data, 'JPEG', quality=70)
+                  print('BATTERY_GALLERY ' + name + ' ' + base64.b64encode(data.getvalue()).decode())
+          PY
       - name: Save test and lint reports
         if: always()
         uses: actions/upload-artifact@v4

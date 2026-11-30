@@ -11,28 +11,17 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,13 +29,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +41,15 @@ import ua.olex.battery.charging.ScreenDrain
 import ua.olex.battery.data.BatterySettings
 import ua.olex.battery.data.Reading
 import ua.olex.battery.model.Sample
+import ua.olex.family.ChoicePage
+import ua.olex.family.FamilyNavBar
+import ua.olex.family.FamilyTopBar
+import ua.olex.family.Glyph
+import ua.olex.family.HeaderAction
+import ua.olex.family.LocalInline
+import ua.olex.family.NavItem
+import ua.olex.family.Surfaces
+import androidx.compose.runtime.CompositionLocalProvider
 
 internal enum class Page(val title: String) {
     NOW("Now"), CHARGING("Charging"), HEALTH("Health"), SESSION("Session"),
@@ -65,7 +58,7 @@ internal enum class Page(val title: String) {
 }
 
 @Composable
-internal fun BatteryRoot(vm: BatteryViewModel = viewModel()) {
+internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = viewModel()) {
     var page by rememberSaveable { mutableStateOf(Page.NOW) }
     var session by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingLevel by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -106,7 +99,7 @@ internal fun BatteryRoot(vm: BatteryViewModel = viewModel()) {
     }
     BackHandler(page != Page.NOW, onBack = onBack)
     BatteryScreen(
-        page = page, live = live, reading = reading, history = history, settings = settings, screenDrain = screenDrain,
+        modifier = modifier, page = page, live = live, reading = reading, history = history, settings = settings, screenDrain = screenDrain,
         selected = history.entries.firstOrNull { it.row.id == session }, points = points,
         notice = snackbar, go = { page = it }, back = onBack,
         open = { session = it; page = Page.SESSION },
@@ -140,6 +133,7 @@ private fun openSettings(context: Context, action: String): Boolean = try {
 @Composable
 internal fun BatteryScreen(
     page: Page,
+    modifier: Modifier = Modifier,
     live: Live = Live(),
     reading: Reading? = null,
     screenDrain: ScreenDrain? = null,
@@ -159,43 +153,38 @@ internal fun BatteryScreen(
     export: () -> Unit = {},
     systemBattery: () -> Unit = {},
 ) {
+    if (page == Page.TEMPERATURE || page == Page.RETENTION) {
+        val temperaturePage = page == Page.TEMPERATURE
+        val labels = if (temperaturePage) listOf("Celsius", "Fahrenheit") else listOf("3 months", "12 months", "Forever")
+        val selectedOption = if (temperaturePage) settings.temperature.ordinal else settings.retention.ordinal
+        CompositionLocalProvider(LocalInline provides true) {
+            ChoicePage(page.title, labels, selectedOption, back) { option ->
+                if (temperaturePage) chooseTemperature(ua.olex.battery.data.TemperatureUnit.entries[option])
+                else chooseRetention(ua.olex.battery.data.Retention.entries[option])
+            }
+        }
+        return
+    }
     val top = page in topPages
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier,
+        containerColor = Surfaces.page,
         snackbarHost = { SnackbarHost(notice) },
         topBar = {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .heightIn(min = 64.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!top) HeaderIcon(Glyph.BACK, "Back", back)
-                Text(page.title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                if (page == Page.NOW) {
-                    HeaderIcon(Glyph.ENERGY, "Drain") { go(Page.DRAIN) }
-                    HeaderIcon(Glyph.SETTINGS, "Settings") { go(Page.SETTINGS) }
-                }
-            }
+            FamilyTopBar(
+                title = page.title,
+                onBack = if (top) null else back,
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+                actions = {
+                    if (page == Page.NOW) {
+                        HeaderAction(Glyph.BOLT, "Drain", { go(Page.DRAIN) })
+                        HeaderAction(Glyph.SETTINGS, "Settings", { go(Page.SETTINGS) })
+                    }
+                },
+            )
         },
         bottomBar = {
-            if (top) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                topPages.forEach { tab ->
-                    val icon = when (tab) {
-                        Page.NOW -> Glyph.HOME
-                        Page.CHARGING -> Glyph.ENERGY
-                        else -> Glyph.FAVOURITE
-                    }
-                    NavigationBarItem(
-                        selected = tab == page,
-                        onClick = { go(tab) },
-                        icon = { Symbol(icon, filled = tab == page) },
-                        label = { Text(tab.title, maxLines = 1) },
-                    )
-                }
-            }
+            if (top) FamilyNavBar(tabs, topPages.indexOf(page), { go(topPages[it]) })
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -207,7 +196,7 @@ internal fun BatteryScreen(
                 Page.CHARGERS -> ChargersPage(history)
                 Page.DRAIN -> DrainPage(history, screenDrain, systemBattery)
                 Page.SETTINGS -> SettingsPage(settings, go, export, systemBattery)
-                Page.TEMPERATURE, Page.RETENTION -> PreferencePage(page, settings, back, chooseTemperature, chooseRetention)
+                Page.TEMPERATURE, Page.RETENTION -> Unit
                 Page.CAPACITY -> InputPage("Capacity (mAh)", settings.designMah?.toString().orEmpty(), 6,
                     numeric = true, valid = { it.isBlank() || it.toIntOrNull()?.let { n -> n in 1..100_000 } == true }) {
                     saveCapacity(it.toIntOrNull()); back()
@@ -226,13 +215,4 @@ internal fun BatteryScreen(
 
 private val topPages = listOf(Page.NOW, Page.CHARGING, Page.HEALTH)
 
-@Composable
-private fun HeaderIcon(glyph: Glyph, label: String, click: () -> Unit) {
-    FilledTonalIconButton(
-        onClick = click,
-        modifier = Modifier.size(48.dp).semantics { contentDescription = label },
-        shapes = IconButtonDefaults.shapes(),
-    ) {
-        Symbol(glyph)
-    }
-}
+private val tabs = listOf(NavItem("Now", "home"), NavItem("Charging", "download"), NavItem("Health", "explore"))

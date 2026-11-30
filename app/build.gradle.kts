@@ -37,6 +37,7 @@ android {
     }
 }
 dependencies {
+    implementation(project(":family"))
     implementation(project(":core:data"))
     implementation(project(":core:model"))
     implementation(platform(libs.compose.bom))

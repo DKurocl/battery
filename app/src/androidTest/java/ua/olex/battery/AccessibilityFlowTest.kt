@@ -20,6 +20,7 @@ class AccessibilityFlowTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Temperature unit").performClick()
         compose.onNodeWithText("Fahrenheit").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Fahrenheit").assertIsDisplayed()
     }
 }

@@ -15,18 +15,23 @@ android {
         versionName = code.toString()
     }
     buildFeatures { compose = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
     lint { warningsAsErrors = true }
 }
 dependencies {
+    implementation(project(":family"))
     implementation(platform(libs.compose.bom))
-    implementation(libs.material3)
-    implementation("androidx.activity:activity-compose:1.12.0")
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
