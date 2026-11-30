@@ -35,6 +35,7 @@ jobs:
           path: |
             **/build/test-results/
             **/build/reports/
+            core/data/schemas/
       - name: Verify APK identity and absence of network permission
         run: |
           set -euo pipefail

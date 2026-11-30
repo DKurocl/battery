@@ -1,4 +1,7 @@
-plugins { alias(libs.plugins.android.library) }
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
+}
 
 android {
     namespace = "ua.olex.battery.data"
@@ -10,4 +13,13 @@ android {
     }
 }
 
-dependencies { implementation(project(":core:model")) }
+dependencies {
+    api(project(":core:model"))
+    implementation(libs.room.runtime)
+    implementation(libs.datastore.preferences)
+    ksp(libs.room.compiler)
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+}
+
+ksp { arg("room.schemaLocation", layout.projectDirectory.dir("schemas").asFile.path) }
