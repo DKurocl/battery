@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
+import androidx.core.graphics.withScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -308,10 +309,10 @@ internal fun MotionSymbol(
         val press = 1f - 0.12f * push
         paint.color = color.toArgb()
         val native = drawContext.canvas.nativeCanvas
-        native.save()
-        native.scale(press, press, this.size.width / 2f, this.size.height / 2f)
-        native.scale(unit, unit)
-        glyph.render(native, fill, time.value, paint, empty, solid, pose)
-        native.restore()
+        native.withScale(press, press, size.width / 2f, size.height / 2f) {
+            withScale(unit, unit) {
+                glyph.render(this, fill, time.value, paint, empty, solid, pose)
+            }
+        }
     }
 }
