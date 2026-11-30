@@ -153,3 +153,57 @@ jobs:
             delivery/*.apk
             delivery/SHA256SUMS
           if-no-files-found: error
+
+  smoke_signed:
+    needs: sign
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'M6: release Battery'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: battery-v${{ github.run_number }}
+          path: delivery
+      - name: Enable KVM
+        run: sudo chmod a+rw /dev/kvm
+      - name: Install and launch the signed APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: bash scripts/smoke-release.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: battery-signed-smoke
+          path: signed-evidence/
+
+  publish:
+    needs: smoke_signed
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'M6: release Battery'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: battery-v${{ github.run_number }}
+          path: delivery
+      - name: Publish the verified APK for Obtainium
+        working-directory: delivery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="battery-v$GITHUB_RUN_NUMBER"
+          sha256sum --check SHA256SUMS
+          gh release create "$tag" "$tag.apk" SHA256SUMS --target "$GITHUB_SHA" --title "$tag" \
+            --notes 'Battery for Pixel. Live readings, charging history, charger comparison, health, drain, a widget and a Quick Settings tile.'
+          mkdir published
+          gh release download "$tag" --pattern "$tag.apk" --dir published
+          (cd published && sha256sum --check ../SHA256SUMS)
