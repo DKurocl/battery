@@ -205,7 +205,7 @@ internal fun BatteryScreen(
                 Page.DRAIN -> DrainPage(history, systemBattery)
                 Page.SETTINGS -> SettingsPage(settings, go, export, systemBattery)
                 Page.TEMPERATURE, Page.RETENTION -> PreferencePage(page, settings, back, chooseTemperature, chooseRetention)
-                Page.CAPACITY -> InputPage("Battery design capacity in mAh", settings.designMah?.toString().orEmpty(), 6,
+                Page.CAPACITY -> InputPage("Capacity (mAh)", settings.designMah?.toString().orEmpty(), 6,
                     numeric = true, valid = { it.isBlank() || it.toIntOrNull()?.let { n -> n in 1..100_000 } == true }) {
                     saveCapacity(it.toIntOrNull()); back()
                 }

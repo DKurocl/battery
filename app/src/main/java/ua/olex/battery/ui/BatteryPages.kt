@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,7 +73,7 @@ internal fun NowPage(live: Live, settings: BatterySettings, systemBattery: () ->
                         if (it != 0) Text("Current direction unavailable", color = ink)
                     }
                 } else {
-                    val number = String.format(Locale.getDefault(), if (current > 0) "%+.0f" else "%.0f", current / 1000.0)
+                    val number = String.format(LocalConfiguration.current.locales[0], if (current > 0) "%+.0f" else "%.0f", current / 1000.0)
                     RollingNumber("$number mA", MaterialTheme.typography.displaySmall.copy(color = ink))
                 }
                 val watts = sample?.watts?.let { unit(abs(it), "W") }

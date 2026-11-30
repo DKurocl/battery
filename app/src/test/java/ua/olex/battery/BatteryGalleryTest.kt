@@ -55,7 +55,11 @@ class BatteryGalleryTest {
                 2_400_000 - index * 70_000, 4070, 39.4 + index / 10.0, BatteryState.CHARGING, PlugType.AC)
         }
         val current = Reading(points.last(), 2_400_000, Health.GOOD, 125)
-        val history = History(listOf(entry), Capacity(4970.0, 4800.0, 5160.0, 3), listOf(5160.0, 4800.0, 4970.0))
+        val earlier = HistoryEntry(
+            row.copy(id = 2, startedAt = row.startedAt - 43_200_000, endedAt = row.startedAt - 40_000_000),
+            SessionStats(2, 12.0, 34.0, 10.4, 3_200_000, 900_000, 3_900_000), "Car USB",
+        )
+        val history = History(listOf(entry, earlier), Capacity(4970.0, 4800.0, 5160.0, 3), listOf(5160.0, 4800.0, 4970.0))
         compose.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, font.value)) {
