@@ -1,0 +1,94 @@
+name: Battery
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install pinned SDK
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Test, lint and assemble with R8
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+        run: ./gradlew --stacktrace :core:model:test :core:data:testDebugUnitTest :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      - name: Save test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: battery-checks
+          path: |
+            **/build/test-results/
+            **/build/reports/
+      - name: Verify APK identity and absence of network permission
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='ua.olex.battery' versionCode='$GITHUB_RUN_NUMBER'" "$RUNNER_TEMP/badging"
+          "$tools/aapt" dump permissions "$apk" > "$RUNNER_TEMP/permissions"
+          if grep -Fq 'android.permission.INTERNET' "$RUNNER_TEMP/permissions"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: battery-signing-input
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: battery-signing-input
+      - name: Install signing tools
+        run: sdkmanager 'build-tools;37.0.0'
+      - name: Sign and verify owner certificate
+        env:
+          STORE: ${{ secrets.OWNER_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.OWNER_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.OWNER_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.OWNER_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${STORE:?Set OWNER_KEYSTORE_B64 in the Battery repository}"
+          : "${STORE_PASS:?Set OWNER_KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?Set OWNER_KEY_ALIAS}"
+          : "${KEY_PASS:?Set OWNER_KEY_PASSWORD}"
+          umask 077
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          key="$RUNNER_TEMP/owner.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$key"
+          mkdir delivery
+          apk="delivery/battery-v$GITHUB_RUN_NUMBER.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$apk" app-release-unsigned.apk
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certificate"
+          digest=$(sed -nE 's/^.*[Ss]igner.*certificate SHA-256 digest: ([[:xdigit:]]{64})[[:space:]]*$/\1/p' "$RUNNER_TEMP/certificate" | tr A-F a-f | sort -u)
+          test "$digest" = 5c2e57db99715e0fc65befdcf8febd1a00222a104a24d635f27f97d949abc107
+          (cd delivery && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: battery-v${{ github.run_number }}
+          path: |
+            delivery/*.apk
+            delivery/SHA256SUMS
+          if-no-files-found: error
