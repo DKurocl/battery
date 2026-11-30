@@ -54,8 +54,52 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  sign:
+  emulator:
     needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Boot API 35 emulator
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          image='system-images;android-35;google_apis;x86_64'
+          "$manager" "$image"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name battery-ci --package "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd battery-ci -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          timeout 180 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell input keyevent 82
+      - name: Verify charge and unplug on the emulator
+        run: ./gradlew :app:connectedDebugAndroidTest
+      - name: Save charging evidence
+        if: always()
+        run: |
+          mkdir -p emulator-evidence
+          for service in jobscheduler alarm power; do
+            adb shell dumpsys "$service" > "emulator-evidence/$service.txt" || true
+          done
+          adb logcat -d -s BatteryProof:I > emulator-evidence/charging.txt || true
+          cp "$RUNNER_TEMP/emulator.log" emulator-evidence/ || true
+          cat emulator-evidence/charging.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: battery-emulator
+          path: |
+            emulator-evidence/
+            **/build/reports/androidTests/
+            **/build/outputs/androidTest-results/
+
+  sign:
+    needs: [verify, emulator]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:

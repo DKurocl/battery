@@ -119,7 +119,7 @@ private fun stableRate(samples: List<Sample>, state: BatteryState): Double? {
     val window = samples.subList(from, samples.size)
     if (window.any { it.state != state || it.counterUah == null || it.counterUah <= 0 }) return null
     val pairs = window.zipWithNext()
-    if (pairs.any { (a, b) -> b.timeMs - a.timeMs !in 1..QUARTER_MS }) return null
+    if (pairs.any { (a, b) -> b.timeMs - a.timeMs !in 1..(QUARTER_MS + 2_000) }) return null
     val counters = (0..4).map { index ->
         val time = start + index * QUARTER_MS
         val (left, right) = pairs.firstOrNull { (a, b) -> time in a.timeMs..b.timeMs } ?: return null

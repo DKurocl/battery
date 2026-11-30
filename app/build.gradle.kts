@@ -9,6 +9,7 @@ android {
         applicationId = "ua.olex.battery"
         minSdk = 35
         targetSdk = 37
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         val code = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toLong()
         require(code in 1..2100000000)
@@ -40,6 +41,10 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.material3)
     implementation(libs.activity.compose)
+    implementation(libs.work.runtime)
+    implementation(libs.room.runtime)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.test.runner)
     implementation(libs.core.ktx)
     testImplementation(libs.robolectric)
     testImplementation(libs.compose.ui.test.junit4)

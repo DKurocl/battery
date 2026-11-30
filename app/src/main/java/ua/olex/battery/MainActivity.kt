@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import ua.olex.battery.charging.ChargingWorker
 import ua.olex.battery.ui.AppTheme
 import ua.olex.battery.ui.LocalPowerSave
 import ua.olex.battery.ui.rememberPowerSave
@@ -26,6 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ChargingWorker.arm(applicationContext)
         var composed = false
         SplashHandoff.install(this) { composed }
         setContent {
