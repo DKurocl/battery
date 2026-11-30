@@ -246,8 +246,7 @@ fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modi
     Row(modifier.fillMaxWidth().padding(horizontal = UiTokens.pageGutter).heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (onBack != null) HeaderAction(Glyph.ARROW_BACK, "Back", onBack)
-        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f),
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f).semantics { heading() })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
         if (overflow != null) androidx.compose.material3.IconButton(onClick = overflow, modifier = Modifier.size(48.dp).semantics { contentDescription = "More options" }) { Symbol(Glyph.MORE_VERT) }
     }

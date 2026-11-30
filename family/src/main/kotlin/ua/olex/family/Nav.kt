@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -95,19 +97,26 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
             indicator.animateTo(1f, tween(360, easing = decelerate))
         } else indicator.animateTo(0f, tween(240, easing = accelerate))
     }
+    val activate by rememberUpdatedState(onClick)
+    val alreadySelected by rememberUpdatedState(selected)
+    val powerSave by rememberUpdatedState(still)
     val progress = indicator.value
     val ink = lerp(cs.onSurfaceVariant, cs.onSecondaryContainer, progress)
-    Column(modifier.fillMaxHeight().semantics { role = Role.Tab; this.selected = selected }
+    Column(modifier.fillMaxHeight().semantics(mergeDescendants = true) {
+        role = Role.Tab
+        this.selected = selected
+        onClick { activate(); true }
+    }
         .pointerInput(Unit) {
             detectTapGestures(onPress = { at ->
                 pressX = at.x
-                if (!still) scope.launch {
+                if (!powerSave) scope.launch {
                     launch { underlay.animateTo(1f, tween(90)) }
                     rippleAlpha.snapTo(1f); ripple.snapTo(0f); ripple.animateTo(1f, tween(320, easing = decelerate))
                 }
                 tryAwaitRelease()
-                if (!still) scope.launch { launch { rippleAlpha.animateTo(0f, tween(200)) }; if (!selected) underlay.animateTo(0f, tween(200)) }
-            }, onTap = { if (!selected) haptics.tick(); onClick() })
+                if (!still) scope.launch { launch { rippleAlpha.animateTo(0f, tween(200)) }; if (!alreadySelected) underlay.animateTo(0f, tween(200)) }
+            }, onTap = { if (!alreadySelected) haptics.tick(); activate() })
         }.pointerInput(Unit) { tabWidth = size.width.toFloat() },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(width = 64.dp, height = 32.dp), contentAlignment = Alignment.Center) {
