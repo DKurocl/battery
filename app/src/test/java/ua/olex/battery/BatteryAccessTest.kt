@@ -30,7 +30,7 @@ class BatteryAccessTest {
         for (label in listOf("Drain", "Settings")) {
             val action = compose.onNodeWithContentDescription(label).assertHasClickAction()
             val bounds = action.getUnclippedBoundsInRoot()
-            assertTrue("$label is too small", bounds.width.value >= 48 && bounds.height.value >= 48)
+            assertTrue("$label is too small", (bounds.right - bounds.left).value >= 48 && (bounds.bottom - bounds.top).value >= 48)
         }
     }
 
