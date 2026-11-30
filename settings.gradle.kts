@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Battery"
-include(":app", ":core:model", ":core:data")
+include(":app", ":core:model", ":core:data", ":benchmark")

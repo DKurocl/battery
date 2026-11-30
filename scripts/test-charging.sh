@@ -41,3 +41,15 @@ for theme in no yes; do
     test "$found" -eq 1
 done
 adb shell cmd statusbar collapse
+
+adb shell cmd uimode night no
+adb shell dumpsys battery reset
+for iteration in $(seq 1 5); do
+    adb shell am force-stop ua.olex.battery
+    adb shell am start -W -n ua.olex.battery/.MainActivity
+done | tee emulator-evidence/cold-start-debug.txt
+test "$(grep -c '^TotalTime: [0-9][0-9]*' emulator-evidence/cold-start-debug.txt)" -eq 5
+
+./gradlew :app:generateBaselineProfile
+find app/src -path '*/generated/baselineProfiles/*.txt' -print -exec cp '{}' emulator-evidence/ ';'
+test -s emulator-evidence/baseline-prof.txt
