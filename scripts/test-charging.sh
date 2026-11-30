@@ -11,6 +11,8 @@ capture() {
     cat emulator-evidence/charging.txt
 }
 trap capture EXIT
+adb shell dumpsys battery unplug
+adb shell dumpsys battery set status 3
 ./gradlew :app:connectedDebugAndroidTest
 
 # The emulator retains the installation so SystemUI can discover and bind the real tile.
