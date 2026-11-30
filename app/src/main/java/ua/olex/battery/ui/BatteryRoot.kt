@@ -13,12 +13,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -28,8 +33,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -132,7 +135,6 @@ private fun openSettings(context: Context, action: String): Boolean = try {
     false
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BatteryScreen(
     page: Page,
@@ -159,19 +161,21 @@ internal fun BatteryScreen(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         snackbarHost = { SnackbarHost(notice) },
         topBar = {
-            TopAppBar(
-                title = { Text(page.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall) },
-                navigationIcon = { if (!top) HeaderIcon(Glyph.BACK, "Back", back) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                actions = {
-                    Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (page == Page.NOW) {
-                            HeaderIcon(Glyph.ENERGY, "Drain") { go(Page.DRAIN) }
-                            HeaderIcon(Glyph.SETTINGS, "Settings") { go(Page.SETTINGS) }
-                        }
-                    }
-                },
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!top) HeaderIcon(Glyph.BACK, "Back", back)
+                Text(page.title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                if (page == Page.NOW) {
+                    HeaderIcon(Glyph.ENERGY, "Drain") { go(Page.DRAIN) }
+                    HeaderIcon(Glyph.SETTINGS, "Settings") { go(Page.SETTINGS) }
+                }
+            }
         },
         bottomBar = {
             if (top) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
@@ -221,7 +225,11 @@ private val topPages = listOf(Page.NOW, Page.CHARGING, Page.HEALTH)
 
 @Composable
 private fun HeaderIcon(glyph: Glyph, label: String, click: () -> Unit) {
-    FilledTonalIconButton(click, Modifier.size(48.dp).semantics { contentDescription = label }, shapes = IconButtonDefaults.shapes()) {
+    FilledTonalIconButton(
+        onClick = click,
+        modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+        shapes = IconButtonDefaults.shapes(),
+    ) {
         Symbol(glyph)
     }
 }
