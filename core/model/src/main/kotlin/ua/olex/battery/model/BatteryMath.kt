@@ -111,6 +111,41 @@ private const val WINDOW_MS = 120_000L
 private const val QUARTER_MS = WINDOW_MS / 4
 
 /**
+ * A live reading window based on elapsed time. Keep the point just before the cutoff so
+ * the rate estimator can interpolate at the exact start of its two-minute window.
+ */
+class LiveSampleWindow {
+    private val samples = ArrayDeque<Sample>()
+
+    fun add(sample: Sample) {
+        if (samples.lastOrNull()?.let { it.timeMs >= sample.timeMs } == true) samples.clear()
+        samples.addLast(sample)
+        val cutoff = sample.timeMs - WINDOW_MS
+        while (samples.size > 1 && samples[1].timeMs <= cutoff) {
+            samples.removeFirst()
+        }
+        if (samples.size > 1 && samples[1].timeMs - samples[0].timeMs > QUARTER_MS + 2_000) {
+            samples.removeFirst()
+        }
+    }
+
+    fun readings(): List<Sample> = samples.toList()
+
+    /** One point per elapsed second, with gaps where Android supplied no reading. */
+    fun currentTraceMa(): List<Double?> {
+        val end = samples.lastOrNull()?.timeMs ?: return emptyList()
+        val first = maxOf(samples.first().timeMs, end - 59_999)
+        val trace = MutableList<Double?>(((end - first) / 1000).toInt() + 1) { null }
+        for (sample in samples) {
+            if (sample.timeMs < first) continue
+            val secondsAgo = ((end - sample.timeMs) / 1000).toInt()
+            trace[trace.lastIndex - secondsAgo] = sample.currentUa?.div(1000.0)
+        }
+        return trace
+    }
+}
+
+/**
  * Uses four consecutive 30 s rates. All four must be positive in the requested direction and
  * within 10 percent of the mean to avoid displaying a countdown during a change in charge rate.
  */

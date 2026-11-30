@@ -85,4 +85,28 @@ class BatteryMathTest {
         assertEquals(Drain(4.0, null), drainBetween(start, end.copy(counterUah = null)))
         assertNull(drainBetween(end, start))
     }
+
+    @Test fun liveTraceUsesElapsedSecondsAndLeavesGaps() {
+        val window = LiveSampleWindow()
+        for (time in listOf(0L, 1000L, 60_000L, 62_000L)) {
+            window.add(Sample(time, 40, null, currentUa = 400_000))
+        }
+        val trace = window.currentTraceMa()
+        assertEquals(60, trace.size)
+        assertEquals(listOf(400.0, null, 400.0), trace.takeLast(3))
+        assertTrue(trace.dropLast(3).all { it == null })
+    }
+
+    @Test fun liveWindowRetainsAnInterpolationPointAtTheCutoff() {
+        val window = LiveSampleWindow()
+        for (index in 0..100) {
+            val time = index * 1700L
+            window.add(Sample(time, 80, 3_000_000L + time / 2, state = BatteryState.CHARGING))
+        }
+        val readings = window.readings()
+        assertTrue(readings.first().timeMs <= 50_000)
+        assertTrue(readings[1].timeMs > 50_000)
+        assertEquals(2_000_000L, timeToFullMs(readings, 5000.0))
+    }
+
 }

@@ -28,6 +28,7 @@ import ua.olex.battery.data.TemperatureUnit
 import ua.olex.battery.data.writeHistoryCsv
 import ua.olex.battery.model.Capacity
 import ua.olex.battery.model.Drain
+import ua.olex.battery.model.LiveSampleWindow
 import ua.olex.battery.model.drainBetween
 import ua.olex.battery.model.rankChargerPeaks
 import ua.olex.battery.model.Sample
@@ -99,16 +100,23 @@ internal class BatteryViewModel(application: Application) : AndroidViewModel(app
     fun samples(id: Long?) = id?.let { dao.samples(it) } ?: flowOf(emptyList())
 
     suspend fun observeNow() = withContext(Dispatchers.IO) {
-        val window = ArrayDeque<Sample>()
-        while (true) {
-            val next = app.reader.read(SystemClock.elapsedRealtime())
-            window.addLast(next.sample)
-            while (window.size > 121) window.removeFirst()
-            val samples = window.toList()
-            val capacity = history.value.capacity?.medianMah ?: settings.value.designMah?.toDouble()
-            live.value = Live(next, samples.takeLast(60).map { it.currentUa?.div(1000.0) },
-                timeToFullMs(samples, capacity), timeLeftMs(samples))
-            delay(1000)
+        val window = LiveSampleWindow()
+        try {
+            while (true) {
+                val next = app.reader.read(SystemClock.elapsedRealtime())
+                window.add(next.sample)
+                val samples = window.readings()
+                val capacity = history.value.capacity?.medianMah ?: settings.value.designMah?.toDouble()
+                live.value = Live(
+                    next,
+                    window.currentTraceMa(),
+                    timeToFullMs(samples, capacity),
+                    timeLeftMs(samples),
+                )
+                delay(1000)
+            }
+        } finally {
+            live.value = Live()
         }
     }
 
