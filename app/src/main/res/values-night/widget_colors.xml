@@ -1,0 +1,4 @@
+<resources>
+    <color name="widget_surface">@android:color/system_surface_dark</color>
+    <color name="widget_text">@android:color/system_on_surface_dark</color>
+</resources>

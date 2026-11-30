@@ -25,6 +25,7 @@ class SettingsStore(context: Context) {
     private val temperature = stringPreferencesKey("temperature_unit")
     private val notification = intPreferencesKey("notify_at_level")
     private val retention = stringPreferencesKey("retention")
+    private val lastAlert = stringPreferencesKey("last_charge_alert")
 
     val settings = store.data.map {
         BatterySettings(
@@ -47,6 +48,18 @@ class SettingsStore(context: Context) {
 
     suspend fun setTemperature(value: TemperatureUnit) { store.edit { it[temperature] = value.name } }
     suspend fun setRetention(value: Retention) { store.edit { it[retention] = value.name } }
+
+    suspend fun claimChargeAlert(sessionId: Long, level: Int): Boolean {
+        val stamp = "$sessionId:$level"
+        var claimed = false
+        store.edit {
+            if (it[lastAlert] != stamp) {
+                it[lastAlert] = stamp
+                claimed = true
+            }
+        }
+        return claimed
+    }
 
     private suspend fun saveInt(key: androidx.datastore.preferences.core.Preferences.Key<Int>, value: Int?) {
         store.edit { if (value == null) it.remove(key) else it[key] = value }

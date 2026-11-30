@@ -1,0 +1,36 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="10dp">
+    <TextView
+        android:id="@+id/widget_level"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:autoSizeMaxTextSize="32sp"
+        android:autoSizeMinTextSize="16sp"
+        android:autoSizeTextType="uniform"
+        android:fontFamily="@font/google_sans_flex"
+        android:maxLines="1"
+        android:text="@string/widget_unknown"
+        android:textColor="@color/widget_text"
+        android:textSize="30sp" />
+    <TextView
+        android:id="@+id/widget_rate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/google_sans_flex"
+        android:textColor="@color/widget_text"
+        android:textSize="12sp" />
+    <TextView
+        android:id="@+id/widget_temperature"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/google_sans_flex"
+        android:textColor="@color/widget_text"
+        android:textSize="12sp" />
+</LinearLayout>

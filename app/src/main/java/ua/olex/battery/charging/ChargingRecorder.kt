@@ -11,6 +11,8 @@ import ua.olex.battery.model.continuesSession
 internal val Sample.plugged: Boolean
     get() = plug != PlugType.NONE && plug != PlugType.UNKNOWN
 
+internal data class ObservedSession(val id: Long, val started: Boolean)
+
 internal class ChargingRecorder(private val database: BatteryDatabase) {
     private val dao = database.readings()
 
@@ -34,7 +36,7 @@ internal class ChargingRecorder(private val database: BatteryDatabase) {
             dao.insertSession(SessionRow(startedAt = sample.timeMs, startLevel = sample.level, plug = sample.plug))
         }
         if (!reuse || last?.timeMs != sample.timeMs) dao.insertSample(SampleRow.from(sessionId, sample))
-        !reuse
+        ObservedSession(sessionId, !reuse)
     }
 
     suspend fun unplug(sample: Sample): Boolean {

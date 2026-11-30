@@ -51,10 +51,12 @@ class ChargingWorker(context: Context, parameters: WorkerParameters) : Coroutine
                 val window = ArrayDeque<Sample>()
                 var sample = lead
                 while (sample.plugged && SystemClock.elapsedRealtime() - started < WORK_WINDOW_MS) {
-                    app.drain.finish(sample, recorder.record(sample))
+                    val observed = recorder.record(sample)
+                    app.drain.finish(sample, observed.started)
+                    if (window.isEmpty()) app.widgets.update(sample)
                     window.addLast(sample)
                     while (window.size > 6) window.removeFirst()
-                    notifications.show(window.toList(), app.settings.settings.first())
+                    notifications.show(observed.id, window.toList(), app.settings.settings.first())
                     withTimeoutOrNull(SAMPLE_INTERVAL_MS) { unplugged.receive() }
                     sample = app.reader.read().sample
                 }
@@ -69,10 +71,13 @@ class ChargingWorker(context: Context, parameters: WorkerParameters) : Coroutine
         } finally {
             app.unregisterReceiver(receiver)
             unplugged.close()
-            notifications.clear()
             withContext(NonCancellable) {
                 val last = app.reader.read().sample
                 if (recorder.unplug(last)) app.drain.begin(last)
+                if (!last.plugged) {
+                    notifications.clear()
+                    app.widgets.update(last)
+                }
             }
         }
     }

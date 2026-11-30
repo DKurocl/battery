@@ -1,1 +1,5 @@
-<resources><string name="app_name">Battery</string></resources>
+<resources>
+    <string name="app_name">Battery</string>
+    <string name="widget_description">Battery level, last charge rate and temperature.</string>
+    <string name="widget_unknown">Not available</string>
+</resources>
