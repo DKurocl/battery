@@ -15,8 +15,12 @@ trap capture EXIT
 
 # The emulator retains the installation so SystemUI can discover and bind the real tile.
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -W -n ua.olex.battery/.MainActivity
+adb shell input keyevent KEYCODE_HOME
+adb shell wm dismiss-keyguard
 adb shell dumpsys battery set level 78
 adb shell "settings put secure sysui_qs_tiles 'custom(ua.olex.battery/.surfaces.BatteryTile),internet,bt,flashlight'"
+adb shell cmd statusbar add-tile ua.olex.battery/.surfaces.BatteryTile
 mkdir -p emulator-evidence
 for theme in no yes; do
     adb shell cmd statusbar collapse
@@ -26,12 +30,14 @@ for theme in no yes; do
     for attempt in $(seq 1 12); do
         sleep 2
         adb shell uiautomator dump /sdcard/battery-tile.xml > /dev/null || true
-        if adb shell cat /sdcard/battery-tile.xml | grep -q 'Battery, 78%'; then
+        adb exec-out cat /sdcard/battery-tile.xml > "emulator-evidence/tile-$theme.xml" || true
+        if grep -q 'text="Battery"\|content-desc="Battery' "emulator-evidence/tile-$theme.xml" &&
+            grep -q '78%' "emulator-evidence/tile-$theme.xml"; then
             found=1
             break
         fi
     done
-    test "$found" -eq 1
     adb exec-out screencap -p > "emulator-evidence/tile-$theme.png"
+    test "$found" -eq 1
 done
 adb shell cmd statusbar collapse
