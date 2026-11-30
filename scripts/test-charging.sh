@@ -11,9 +11,11 @@ capture() {
     cat emulator-evidence/charging.txt
 }
 trap capture EXIT
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ua.olex.battery.ChargingLifecycleTest
+mkdir -p emulator-evidence/charging-test
+cp -r app/build/outputs/androidTest-results/connected/debug/. emulator-evidence/charging-test/
 adb shell dumpsys battery unplug
-adb shell dumpsys battery set status 3
-./gradlew :app:connectedDebugAndroidTest
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ua.olex.battery.AccessibilityFlowTest
 
 # The emulator retains the installation so SystemUI can discover and bind the real tile.
 adb install -r app/build/outputs/apk/debug/app-debug.apk
