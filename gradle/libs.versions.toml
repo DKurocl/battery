@@ -16,6 +16,7 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 android-app = { id = "com.android.application", version.ref = "agp" }
 compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "bom" }
 material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }

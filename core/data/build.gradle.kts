@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -22,4 +23,4 @@ dependencies {
     testImplementation(libs.robolectric)
 }
 
-ksp { arg("room.schemaLocation", layout.projectDirectory.dir("schemas").asFile.path) }
+room { schemaDirectory("$projectDir/schemas") }
