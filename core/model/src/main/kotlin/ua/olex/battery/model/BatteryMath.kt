@@ -1,0 +1,166 @@
+package ua.olex.battery.model
+
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+enum class BatteryState { CHARGING, DISCHARGING, FULL, IDLE, UNKNOWN }
+enum class PlugType { NONE, AC, USB, WIRELESS, DOCK, UNKNOWN }
+
+/** A platform reading. Current follows the charging state when it is known. */
+data class Sample(
+    val timeMs: Long,
+    val level: Int?,
+    val counterUah: Long?,
+    val currentUa: Int? = null,
+    val voltageMv: Int? = null,
+    val temperatureC: Double? = null,
+    val state: BatteryState = BatteryState.UNKNOWN,
+    val plug: PlugType = PlugType.UNKNOWN,
+    val rawCurrentUa: Int? = null,
+) {
+    val watts: Double? get() = powerWatts(currentUa, voltageMv)
+}
+
+data class Session(val samples: List<Sample>, val charger: String? = null)
+
+data class Capacity(val medianMah: Double, val minMah: Double, val maxMah: Double, val sessions: Int)
+data class ChargerRank(val name: String, val medianPeakWatts: Double, val sessions: Int)
+data class Drain(val percentPerHour: Double, val averageMa: Double?)
+
+fun signedCurrent(rawUa: Int?, state: BatteryState): Int? {
+    if (rawUa == null || rawUa == Int.MIN_VALUE) return null
+    if (rawUa == 0) return 0
+    return when (state) {
+        BatteryState.CHARGING -> abs(rawUa)
+        BatteryState.DISCHARGING -> -abs(rawUa)
+        else -> null
+    }
+}
+
+fun powerWatts(currentUa: Int?, voltageMv: Int?): Double? =
+    if (currentUa == null || voltageMv == null || voltageMv <= 0) null
+    else currentUa.toDouble() * voltageMv / 1_000_000_000.0
+
+fun Session.peakWatts(): Double? = samples.mapNotNull { it.watts }.filter { it > 0 }.maxOrNull()
+
+fun Session.energyWh(): Double? {
+    val intervals = samples.zipWithNext().mapNotNull { (a, b) ->
+        val duration = b.timeMs - a.timeMs
+        val start = a.watts
+        val end = b.watts
+        if (start == null || end == null || duration !in 1..60_000 || start < 0 || end < 0) null
+        else (start + end) / 2 * duration / HOUR_MS
+    }
+    return intervals.takeIf { it.isNotEmpty() }?.sum()
+}
+
+fun Session.averageWatts(): Double? {
+    val intervals = samples.zipWithNext().mapNotNull { (a, b) ->
+        val duration = b.timeMs - a.timeMs
+        val start = a.watts
+        val end = b.watts
+        if (start == null || end == null || duration !in 1..60_000 || start < 0 || end < 0) null
+        else (start + end) / 2 * duration to duration
+    }
+    if (intervals.isEmpty()) return null
+    return intervals.sumOf { it.first } / intervals.sumOf { it.second }
+}
+
+private fun List<Double>.median(): Double {
+    val ordered = sorted()
+    return (ordered[(size - 1) / 2] + ordered[size / 2]) / 2
+}
+
+private fun Session.capacityMah(): Double? {
+    val readings = samples.filter { it.level in 0..100 && it.counterUah != null && it.counterUah > 0 }
+    val first = readings.firstOrNull() ?: return null
+    val last = readings.last()
+    val gain = last.level!! - first.level!!
+    if (gain <= 30) return null
+    val delta = last.counterUah!! - first.counterUah!!
+    if (delta <= 0) return null
+    val noise = delta * 0.02
+    val invalidStep = readings.zipWithNext().any { (a, b) ->
+        val step = b.counterUah!! - a.counterUah!!
+        val levelChange = b.level!! - a.level!!
+        b.timeMs <= a.timeMs || step < -noise || step > noise + delta.toDouble() * (levelChange.coerceAtLeast(0) + 2) / gain
+    }
+    return if (invalidStep) null else delta / (gain * 10.0)
+}
+
+fun estimateCapacity(sessions: List<Session>): Capacity? {
+    val estimates = sessions.sortedByDescending { it.samples.lastOrNull()?.timeMs }
+        .asSequence().mapNotNull { it.capacityMah() }.take(10).toList()
+    if (estimates.isEmpty()) return null
+    return Capacity(estimates.median(), estimates.min(), estimates.max(), estimates.size)
+}
+
+fun rankChargers(sessions: List<Session>): List<ChargerRank> = sessions.mapNotNull {
+    val name = it.charger?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+    val peak = it.peakWatts() ?: return@mapNotNull null
+    name to peak
+}.groupBy({ it.first }, { it.second }).map { (name, peaks) ->
+    ChargerRank(name, peaks.median(), peaks.size)
+}.sortedWith(compareByDescending<ChargerRank> { it.medianPeakWatts }.thenBy { it.name })
+
+private const val HOUR_MS = 3_600_000.0
+private const val WINDOW_MS = 120_000L
+private const val QUARTER_MS = WINDOW_MS / 4
+
+/**
+ * Uses four consecutive 30 s rates. All four must be positive in the requested direction and
+ * within 10 percent of the mean to avoid displaying a countdown during a change in charge rate.
+ */
+private fun stableRate(samples: List<Sample>, state: BatteryState): Double? {
+    val end = samples.lastOrNull()?.timeMs ?: return null
+    val start = end - WINDOW_MS
+    val from = samples.indexOfLast { it.timeMs <= start }
+    if (from < 0) return null
+    val window = samples.subList(from, samples.size)
+    if (window.any { it.state != state || it.counterUah == null || it.counterUah <= 0 }) return null
+    val pairs = window.zipWithNext()
+    if (pairs.any { (a, b) -> b.timeMs - a.timeMs !in 1..QUARTER_MS }) return null
+    val counters = (0..4).map { index ->
+        val time = start + index * QUARTER_MS
+        val (left, right) = pairs.firstOrNull { (a, b) -> time in a.timeMs..b.timeMs } ?: return null
+        val fraction = (time - left.timeMs).toDouble() / (right.timeMs - left.timeMs)
+        left.counterUah!! + (right.counterUah!! - left.counterUah) * fraction
+    }
+    val direction = if (state == BatteryState.CHARGING) 1 else -1
+    val rates = counters.zipWithNext { a, b -> direction * (b - a) / QUARTER_MS }
+    val mean = rates.average()
+    return mean.takeIf { mean > 0 && rates.all { abs(it - mean) <= mean * 0.10 } }
+}
+
+fun timeToFullMs(samples: List<Sample>, capacityMah: Double?): Long? {
+    val latest = samples.lastOrNull() ?: return null
+    val level = latest.level?.takeIf { it in 0..100 } ?: return null
+    if (level == 100 && latest.state in listOf(BatteryState.CHARGING, BatteryState.FULL)) return 0
+    val capacity = capacityMah?.takeIf { it.isFinite() && it > 0 } ?: return null
+    val rate = stableRate(samples, BatteryState.CHARGING) ?: return null
+    return (capacity * 1000 * (100 - level) / 100 / rate).roundToLong()
+}
+
+fun timeLeftMs(samples: List<Sample>): Long? {
+    val counter = samples.lastOrNull()?.counterUah ?: return null
+    val rate = stableRate(samples, BatteryState.DISCHARGING) ?: return null
+    return (counter / rate).roundToLong()
+}
+
+fun drainBetween(start: Sample, end: Sample): Drain? {
+    val startLevel = start.level?.takeIf { it in 0..100 } ?: return null
+    val endLevel = end.level?.takeIf { it in 0..startLevel } ?: return null
+    val elapsed = end.timeMs - start.timeMs
+    if (elapsed <= 0) return null
+    val startCounter = start.counterUah
+    val endCounter = end.counterUah
+    val hours = elapsed / HOUR_MS
+    val current = if (startCounter != null && endCounter != null && endCounter in 1..startCounter) {
+        (startCounter - endCounter) / 1000.0 / hours
+    } else null
+    return Drain((startLevel - endLevel) / hours, current)
+}
+
+/** A disconnected interval shorter than a minute does not split a charge session. */
+fun continuesSession(unpluggedAtMs: Long, repluggedAtMs: Long): Boolean =
+    repluggedAtMs - unpluggedAtMs in 0 until 60_000
