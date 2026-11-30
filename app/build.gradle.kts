@@ -50,6 +50,7 @@ dependencies {
     implementation(libs.room.runtime)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.test.runner)
+    androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.compose.ui.test.accessibility)
     implementation(libs.core.ktx)
