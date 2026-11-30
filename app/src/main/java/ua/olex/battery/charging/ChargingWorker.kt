@@ -51,16 +51,16 @@ class ChargingWorker(context: Context, parameters: WorkerParameters) : Coroutine
                 val window = ArrayDeque<Sample>()
                 var sample = lead
                 while (sample.plugged && SystemClock.elapsedRealtime() - started < WORK_WINDOW_MS) {
-                    recorder.record(sample)
+                    app.drain.finish(sample, recorder.record(sample))
                     window.addLast(sample)
                     while (window.size > 6) window.removeFirst()
                     notifications.show(window.toList(), app.settings.settings.first())
                     withTimeoutOrNull(SAMPLE_INTERVAL_MS) { unplugged.receive() }
                     sample = app.reader.read().sample
                 }
-                recorder.unplug(sample)
+                if (recorder.unplug(sample)) app.drain.begin(sample)
             } else {
-                recorder.unplug(lead)
+                if (recorder.unplug(lead)) app.drain.begin(lead)
             }
             // The successor cannot start until this one finishes. Loss of constraints causes
             // WorkManager to reschedule this request itself, so cancellation skips this append.
@@ -70,7 +70,10 @@ class ChargingWorker(context: Context, parameters: WorkerParameters) : Coroutine
             app.unregisterReceiver(receiver)
             unplugged.close()
             notifications.clear()
-            withContext(NonCancellable) { recorder.unplug(app.reader.read().sample) }
+            withContext(NonCancellable) {
+                val last = app.reader.read().sample
+                if (recorder.unplug(last)) app.drain.begin(last)
+            }
         }
     }
 

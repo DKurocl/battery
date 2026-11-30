@@ -34,17 +34,19 @@ internal class ChargingRecorder(private val database: BatteryDatabase) {
             dao.insertSession(SessionRow(startedAt = sample.timeMs, startLevel = sample.level, plug = sample.plug))
         }
         if (!reuse || last?.timeMs != sample.timeMs) dao.insertSample(SampleRow.from(sessionId, sample))
+        !reuse
     }
 
-    suspend fun unplug(sample: Sample) {
-        if (sample.plug != PlugType.NONE) return
-        database.withTransaction {
-            val latest = dao.latestSession()?.takeIf { it.endedAt == null } ?: return@withTransaction
+    suspend fun unplug(sample: Sample): Boolean {
+        if (sample.plug != PlugType.NONE) return false
+        return database.withTransaction {
+            val latest = dao.latestSession()?.takeIf { it.endedAt == null } ?: return@withTransaction false
             val last = dao.lastSample(latest.id)
             dao.updateSession(latest.copy(
                 endedAt = maxOf(sample.timeMs, last?.timeMs ?: latest.startedAt),
                 endLevel = sample.level ?: last?.level,
             ))
+            true
         }
     }
 }

@@ -40,12 +40,14 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.abs
+import ua.olex.battery.charging.ScreenDrain
 import ua.olex.battery.data.BatterySettings
 import ua.olex.battery.data.Health
 import ua.olex.battery.data.Reading
 import ua.olex.battery.data.Retention
 import ua.olex.battery.data.TemperatureUnit
 import ua.olex.battery.model.BatteryState
+import ua.olex.battery.model.Drain
 import ua.olex.battery.model.PlugType
 import ua.olex.battery.model.Sample
 
@@ -182,14 +184,24 @@ internal fun HealthPage(history: History, reading: Reading?, settings: BatterySe
 }
 
 @Composable
-internal fun DrainPage(history: History, systemBattery: () -> Unit) = Sheet {
+internal fun DrainPage(history: History, split: ScreenDrain?, systemBattery: () -> Unit) = Sheet {
     val gaps = history.drains
     if (gaps.isEmpty()) EmptyState("No drain intervals", "Battery needs two recorded charging sessions to calculate drain.")
-    else Metrics(gaps.map { (time, drain) ->
-        date(time) to listOfNotNull(unit(drain.percentPerHour, "% per hour"), drain.averageMa?.let { unit(it, "mA") }).joinToString(" · ")
-    })
+    else {
+        if (split != null && gaps.any { it.first == split.chargingStartedAt }) {
+            val rows = listOfNotNull(split.on?.let { "Screen on" to it.format() }, split.off?.let { "Screen off" to it.format() })
+            if (rows.isNotEmpty()) {
+                GroupTitle("Latest observed interval")
+                Metrics(rows)
+            }
+        }
+        Metrics(gaps.map { (time, drain) -> date(time) to drain.format() })
+    }
     FamilyRow(RowPlace.Alone, "System battery usage", "See usage by app in Android Settings", onClick = systemBattery)
 }
+
+private fun Drain.format() =
+    listOfNotNull(unit(percentPerHour, "% per hour"), averageMa?.let { unit(it, "mA") }).joinToString(" · ")
 
 @Composable
 internal fun SettingsPage(settings: BatterySettings, go: (Page) -> Unit, export: () -> Unit, systemBattery: () -> Unit) = Sheet {

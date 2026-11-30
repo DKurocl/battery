@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.map
+import ua.olex.battery.charging.ScreenDrain
 import ua.olex.battery.data.BatterySettings
 import ua.olex.battery.data.Reading
 import ua.olex.battery.model.Sample
@@ -73,6 +74,7 @@ internal fun BatteryRoot(vm: BatteryViewModel = viewModel()) {
     val history by vm.history.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
+    val screenDrain by vm.screenDrain.collectAsStateWithLifecycle()
     val reading by vm.reading.collectAsStateWithLifecycle()
     val message by vm.feedback.collectAsStateWithLifecycle()
     val points by remember(session) { vm.samples(session).map { rows -> rows.map { it.toSample() } } }
@@ -104,7 +106,7 @@ internal fun BatteryRoot(vm: BatteryViewModel = viewModel()) {
     }
     BackHandler(page != Page.NOW, onBack = onBack)
     BatteryScreen(
-        page = page, live = live, reading = reading, history = history, settings = settings,
+        page = page, live = live, reading = reading, history = history, settings = settings, screenDrain = screenDrain,
         selected = history.entries.firstOrNull { it.row.id == session }, points = points,
         notice = snackbar, go = { page = it }, back = onBack,
         open = { session = it; page = Page.SESSION },
@@ -140,6 +142,7 @@ internal fun BatteryScreen(
     page: Page,
     live: Live = Live(),
     reading: Reading? = null,
+    screenDrain: ScreenDrain? = null,
     history: History = History(),
     settings: BatterySettings = BatterySettings(),
     selected: HistoryEntry? = null,
@@ -202,7 +205,7 @@ internal fun BatteryScreen(
                 Page.HEALTH -> HealthPage(history, reading ?: live.reading, settings) { go(Page.CAPACITY) }
                 Page.SESSION -> SessionPage(selected, points, settings) { go(Page.CHARGER_NAME) }
                 Page.CHARGERS -> ChargersPage(history)
-                Page.DRAIN -> DrainPage(history, systemBattery)
+                Page.DRAIN -> DrainPage(history, screenDrain, systemBattery)
                 Page.SETTINGS -> SettingsPage(settings, go, export, systemBattery)
                 Page.TEMPERATURE, Page.RETENTION -> PreferencePage(page, settings, back, chooseTemperature, chooseRetention)
                 Page.CAPACITY -> InputPage("Capacity (mAh)", settings.designMah?.toString().orEmpty(), 6,

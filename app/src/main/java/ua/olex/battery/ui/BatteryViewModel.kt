@@ -70,6 +70,7 @@ internal class BatteryViewModel(application: Application) : AndroidViewModel(app
     private val app = application as BatteryApp
     private val dao = app.database.readings()
     val live = MutableStateFlow(Live())
+    val screenDrain = app.drain.lastSplit
     val feedback = MutableStateFlow<String?>(null)
     val settings = app.settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000), BatterySettings())
     val reading = MutableStateFlow<Reading?>(null)
