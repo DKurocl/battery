@@ -91,9 +91,7 @@ counter growth and shown only while it is stable (±10%).
 
 Exactly the family style in [docs/FAMILY-STYLE.md](docs/FAMILY-STYLE.md): Google Sans Flex,
 Material Symbols, segmented rows, Pixel switch, choices on their own radio page, the splash
-handoff, MotionScheme.expressive springs, no idle loops. Reuse the code from DKurocl/music
-(`Family.kt`, `Symbols.kt`, `MotionGlyph.kt`, `Theme.kt`, `SplashHandoff.kt`) and DKurocl/earbuds
-(`RollingText`) instead of writing new versions.
+handoff, MotionScheme.expressive springs, no idle loops. Build every screen from the `:family` kit.
 
 Bottom navigation: Now, Charging, Health. Drain and Settings open from Now's header.
 

@@ -17,7 +17,7 @@ Rules: only `BatteryReader` touches BatteryManager; the UI reads `StateFlow`s; n
 
 - Copy the pixel-apk skill from DKurocl/pixel-apk into `.agents/skills/pixel-apk/`, scaffold with
   `new_app.py`, package `ua.olex.battery`, the modules above, the owner's pins.
-- Bring in the family parts from DKurocl/music (fonts, symbols, theme, Family.kt, splash handoff).
+- The scaffold already contains the `:family` kit; do not copy parts from other apps.
 - CI: build, unit tests, lint, R8 release, sign with the owner key from secrets, verify the
   certificate, publish `battery-v<versionCode>` on main.
 - Done when: CI publishes a signed APK of an empty family-style screen.
