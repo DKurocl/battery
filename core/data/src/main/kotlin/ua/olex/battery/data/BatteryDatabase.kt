@@ -81,6 +81,16 @@ data class ExportRow(
     val plug: PlugType,
 )
 
+data class SessionStats(
+    val sessionId: Long,
+    val peakWatts: Double?,
+    val peakTemperatureC: Double?,
+    val energyWh: Double?,
+    val sampledMs: Long?,
+    val firstCounter: Long?,
+    val lastCounter: Long?,
+)
+
 @Dao
 interface BatteryDao {
     @Insert suspend fun insertSession(session: SessionRow): Long
@@ -93,6 +103,25 @@ interface BatteryDao {
 
     @Query("SELECT * FROM charge_sessions ORDER BY startedAt DESC")
     fun sessions(): Flow<List<SessionRow>>
+
+    @Query(
+        """WITH points AS (
+            SELECT sessionId, timeMs, temperatureC, counterUah,
+                CASE WHEN currentUa >= 0 THEN currentUa * voltageMv / 1000000000.0 END AS watts
+            FROM samples
+        ), intervals AS (
+            SELECT *, timeMs - lag(timeMs) OVER w AS duration, lag(watts) OVER w AS previousWatts,
+                first_value(counterUah) OVER w AS firstCounter,
+                last_value(counterUah) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS lastCounter
+            FROM points WINDOW w AS (PARTITION BY sessionId ORDER BY timeMs)
+        )
+        SELECT sessionId, max(watts) AS peakWatts, max(temperatureC) AS peakTemperatureC,
+            sum(CASE WHEN duration BETWEEN 1 AND 60000 THEN (watts + previousWatts) * duration / 7200000.0 END) AS energyWh,
+            sum(CASE WHEN duration BETWEEN 1 AND 60000 AND watts IS NOT NULL AND previousWatts IS NOT NULL THEN duration END) AS sampledMs,
+            max(firstCounter) AS firstCounter, max(lastCounter) AS lastCounter
+        FROM intervals GROUP BY sessionId""",
+    )
+    fun statistics(): Flow<List<SessionStats>>
 
     @Query("SELECT * FROM charge_sessions ORDER BY startedAt DESC, id DESC LIMIT 1")
     suspend fun latestSession(): SessionRow?

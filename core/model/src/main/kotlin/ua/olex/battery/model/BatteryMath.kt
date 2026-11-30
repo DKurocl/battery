@@ -95,13 +95,16 @@ fun estimateCapacity(sessions: List<Session>): Capacity? {
     return Capacity(estimates.median(), estimates.min(), estimates.max(), estimates.size)
 }
 
-fun rankChargers(sessions: List<Session>): List<ChargerRank> = sessions.mapNotNull {
+fun rankChargers(sessions: List<Session>): List<ChargerRank> = rankChargerPeaks(sessions.mapNotNull {
     val name = it.charger?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
     val peak = it.peakWatts() ?: return@mapNotNull null
     name to peak
-}.groupBy({ it.first }, { it.second }).map { (name, peaks) ->
-    ChargerRank(name, peaks.median(), peaks.size)
-}.sortedWith(compareByDescending<ChargerRank> { it.medianPeakWatts }.thenBy { it.name })
+})
+
+fun rankChargerPeaks(peaks: List<Pair<String, Double>>): List<ChargerRank> =
+    peaks.filter { it.second > 0 }.groupBy({ it.first }, { it.second }).map { (name, values) ->
+        ChargerRank(name, values.median(), values.size)
+    }.sortedWith(compareByDescending<ChargerRank> { it.medianPeakWatts }.thenBy { it.name })
 
 private const val HOUR_MS = 3_600_000.0
 private const val WINDOW_MS = 120_000L

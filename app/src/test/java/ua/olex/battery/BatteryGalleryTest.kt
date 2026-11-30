@@ -1,0 +1,97 @@
+package ua.olex.battery
+
+import android.graphics.Bitmap
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import ua.olex.battery.data.BatterySettings
+import ua.olex.battery.data.Health
+import ua.olex.battery.data.Reading
+import ua.olex.battery.data.SessionRow
+import ua.olex.battery.data.SessionStats
+import ua.olex.battery.model.BatteryState
+import ua.olex.battery.model.Capacity
+import ua.olex.battery.model.PlugType
+import ua.olex.battery.model.Sample
+import ua.olex.battery.ui.AppTheme
+import ua.olex.battery.ui.BatteryScreen
+import ua.olex.battery.ui.History
+import ua.olex.battery.ui.HistoryEntry
+import ua.olex.battery.ui.Live
+import ua.olex.battery.ui.Page
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w393dp-h850dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BatteryGalleryTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun rendersEveryPageInBothThemesAndFontSizes() {
+        val page = mutableStateOf(Page.NOW)
+        val dark = mutableStateOf(false)
+        val font = mutableStateOf(1f)
+        val empty = mutableStateOf(false)
+        val row = SessionRow(1, 1_788_888_888_000, 38, PlugType.AC, endedAt = 1_788_891_000_000, endLevel = 81)
+        val entry = HistoryEntry(row, SessionStats(1, 18.7, 41.2, 9.8, 2_110_000, 1_800_000, 3_900_000), "Desk 45 W")
+        val points = List(12) { index ->
+            Sample(row.startedAt + 30_000 * index, 38 + index, 1_800_000 + index * 20_000L,
+                2_400_000 - index * 70_000, 4070, 39.4 + index / 10.0, BatteryState.CHARGING, PlugType.AC)
+        }
+        val current = Reading(points.last(), 2_400_000, Health.GOOD, 125)
+        val history = History(listOf(entry), Capacity(4970.0, 4800.0, 5160.0, 3), listOf(5160.0, 4800.0, 4970.0))
+        compose.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, font.value)) {
+                AppTheme(dark.value) {
+                    BatteryScreen(
+                        page = page.value,
+                        live = if (empty.value) Live() else Live(current, points.map { it.currentUa?.div(1000.0) }, 38 * 60_000L),
+                        history = if (empty.value) History() else history,
+                        settings = BatterySettings(designMah = 5000, notificationLevel = 80),
+                        selected = if (empty.value) null else entry,
+                        points = points,
+                    )
+                }
+            }
+        }
+        val folder = File("build/reports/battery-gallery").apply { mkdirs() }
+        fun render(target: Page, theme: Boolean, fontScale: Float, noData: Boolean) {
+            compose.runOnIdle {
+                page.value = target
+                dark.value = theme
+                font.value = fontScale
+                empty.value = noData
+            }
+            compose.onNode(hasText(target.title) and !hasClickAction()).assertIsDisplayed()
+            val image = compose.onRoot().captureToImage().asAndroidBitmap()
+            val name = "${target.name.lowercase()}-${if (theme) "dark" else "light"}-${fontScale.toInt()}${if (noData) "-empty" else ""}.png"
+            File(folder, name).outputStream().use { out -> check(image.compress(Bitmap.CompressFormat.PNG, 100, out)) }
+        }
+
+        for (theme in listOf(false, true)) {
+            for (scale in listOf(1f, 2f)) {
+                for (target in Page.entries) render(target, theme, scale, false)
+            }
+            for (target in listOf(Page.NOW, Page.HEALTH, Page.CHARGING, Page.CHARGERS, Page.DRAIN, Page.SESSION)) {
+                render(target, theme, 1f, true)
+            }
+        }
+    }
+}

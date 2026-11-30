@@ -41,6 +41,8 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.material3)
     implementation(libs.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
     implementation(libs.work.runtime)
     implementation(libs.room.runtime)
     androidTestImplementation(libs.androidx.junit)
