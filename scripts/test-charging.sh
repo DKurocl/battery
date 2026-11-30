@@ -57,3 +57,14 @@ test "$(grep -c '^TotalTime: [0-9][0-9]*' emulator-evidence/cold-start-debug.txt
 ./gradlew :app:generateBaselineProfile
 find app/src -path '*/generated/baselineProfiles/*.txt' -print -exec cp '{}' emulator-evidence/ ';'
 test -s emulator-evidence/baseline-prof.txt
+
+# Record the exact generated app rules in CI as well as the artifact.
+for kind in baseline startup; do
+    profile="emulator-evidence/$kind-prof.txt"
+    if [[ -s "$profile" ]]; then
+        echo "BATTERY_PROFILE_BEGIN $kind"
+        cat "$profile"
+        echo
+        echo "BATTERY_PROFILE_END $kind"
+    fi
+done

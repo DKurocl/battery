@@ -63,4 +63,5 @@ dependencies {
 baselineProfile {
     automaticGenerationDuringBuild = false
     saveInSrc = true
+    filter { include("ua.olex.battery.**") }
 }

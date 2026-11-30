@@ -47,9 +47,17 @@ class ChargingLifecycleTest {
                 val jobs = shell("dumpsys jobscheduler")
                 val appId = app.packageName
                 val wakeLocks = power.substringAfter("Wake Locks:", "").substringBefore("Suspend Blockers:")
-                val activeJobs = jobs.substringAfter("Active jobs:", "").substringBefore("Pending jobs:")
+                check("Active jobs:" in jobs)
                 val pendingAlarms = alarms.lineSequence().filter { it.contains("Alarm{") && it.contains(appId) }.toList()
-                val active = activeJobs.lineSequence().filter { it.contains(appId) }.toList()
+                // The dump also reports stopped contexts. Query the scheduler's current state.
+                val ids = jobs.lineSequence().filter { appId in it }
+                    .flatMap { line -> Regex("#[\\w]+/(\\d+)\\b").findAll(line) }
+                    .map { it.groupValues[1] }.distinct().toList()
+                val active = ids.mapNotNull { id ->
+                    val state = shell("cmd jobscheduler get-job-state --user 0 $appId $id").trim()
+                    check(state.isNotEmpty()) { "No state returned for job $id" }
+                    state.takeIf { Regex("\\bactive\\b").containsMatchIn(it) }?.let { "$id: $it" }
+                }
                 val held = wakeLocks.lineSequence().filter { it.contains(appId) }.toList()
                 Log.i("BatteryProof", "active=$active, wakeLocks=$held, pendingAlarms=$pendingAlarms")
                 assertFalse(power.isBlank() || alarms.isBlank() || jobs.isBlank())
