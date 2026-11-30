@@ -25,7 +25,7 @@ jobs:
           fi
       - name: Test, lint and assemble with R8
         env:
-          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
         run: ./gradlew --stacktrace :core:model:test :core:data:testDebugUnitTest :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
       - name: Save test and lint reports
         if: always()
