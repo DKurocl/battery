@@ -7,6 +7,7 @@ import java.util.Locale
 import kotlin.math.abs
 import ua.olex.battery.MainActivity
 import ua.olex.battery.data.TemperatureUnit
+import ua.olex.battery.model.BatteryState
 import ua.olex.battery.model.Sample
 
 internal object PowerSurfaces {
@@ -21,7 +22,24 @@ internal object PowerSurfaces {
             if (temperatureUnit == TemperatureUnit.FAHRENHEIT) format(value * 1.8 + 32, "°F")
             else format(value, "°C")
         } ?: "Temperature unavailable"
-        return WidgetContent(level, rate, temperature)
+        val charging = sample.state == BatteryState.CHARGING
+        val hot = (sample.temperatureC ?: 0.0) >= 40.0
+        val low = !charging && (sample.level ?: 100) <= 15
+        val tone = when {
+            hot -> WidgetTone.ALERT
+            low -> WidgetTone.ALERT
+            charging -> WidgetTone.CHARGING
+            else -> WidgetTone.IDLE
+        }
+        val state = when {
+            hot -> "Very hot"
+            low -> "Low battery"
+            charging -> "Charging"
+            sample.state == BatteryState.FULL -> "Fully charged"
+            sample.state == BatteryState.DISCHARGING -> "On battery"
+            else -> "Battery"
+        }
+        return WidgetContent(level, rate, temperature, tone, state, sample.level ?: 0, hot)
     }
 
     fun levelReached(level: Int?, target: Int?): Boolean =
@@ -33,7 +51,12 @@ internal object PowerSurfaces {
         String.format(Locale.getDefault(), "%.1f %s", value, unit)
 }
 
-internal data class WidgetContent(val level: String, val rate: String, val temperature: String)
+internal enum class WidgetTone { CHARGING, IDLE, ALERT }
+
+internal data class WidgetContent(
+    val level: String, val rate: String, val temperature: String,
+    val tone: WidgetTone = WidgetTone.IDLE, val state: String = "Battery", val percent: Int = 0, val hot: Boolean = false,
+)
 
 internal fun Context.openBattery(): PendingIntent = PendingIntent.getActivity(
     this,

@@ -27,9 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +46,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 /** One destination: a label and the icon that morphs for it (see [MorphIcons]). */
 data class NavItem(val label: String, val icon: MorphIcon) {
@@ -62,6 +61,7 @@ private val accelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
  *  - the icon and label change colour at once; the coloured indicator then grows from the centre over
  *    the grey underlay, which fades; the previous tab's pill shrinks to its centre and goes. Pills never slide;
  *  - each icon morphs by itself ([MorphSymbol]); icon centres and text stay still;
+ *  - the pill opens on the expressive fast spatial spring, a touch past its width;
  *  - 300 to 400 ms in all, interruptible, no jumps when tabs are switched quickly.
  * [floating] draws the same bar as a floating pill instead of a full-width bar.
  */
@@ -82,7 +82,8 @@ fun FamilyNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit, f
 private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
-    val scope = rememberCoroutineScope()
+    val selectedNow by rememberUpdatedState(selected)
+    val clickNow by rememberUpdatedState(onClick)
     val still = LocalPowerSave.current
     val indicator = remember { Animatable(if (selected) 1f else 0f) }
     val underlay = remember { Animatable(0f) }
@@ -90,33 +91,31 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
     val rippleAlpha = remember { Animatable(0f) }
     var pressX by remember { mutableFloatStateOf(0f) }
     var tabWidth by remember { mutableFloatStateOf(1f) }
+    // One source of truth: whether a finger is down on this tab. The underlay and the ripple follow it
+    // (and the selection) through effects, so nothing imperative can leave a grey pill burning.
+    var pressed by remember { mutableStateOf(false) }
     LaunchedEffect(selected) {
-        if (still) { indicator.snapTo(if (selected) 1f else 0f); underlay.snapTo(0f); return@LaunchedEffect }
-        if (selected) {
-            launch { underlay.animateTo(0f, tween(220)) }
-            indicator.animateTo(1f, tween(360, easing = decelerate))
-        } else indicator.animateTo(0f, tween(240, easing = accelerate))
+        if (still) { indicator.snapTo(if (selected) 1f else 0f); return@LaunchedEffect }
+        // Material's expressive fast spatial spring: the pill opens a touch past its width and settles; it closes without a bounce.
+        if (selected) indicator.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 800f)) else indicator.animateTo(0f, tween(220, easing = accelerate))
     }
-    val activate by rememberUpdatedState(onClick)
-    val alreadySelected by rememberUpdatedState(selected)
-    val powerSave by rememberUpdatedState(still)
+    LaunchedEffect(pressed, selected, still) {
+        val show = pressed && !selected && !still
+        underlay.animateTo(if (show) 1f else 0f, tween(if (show) 90 else 220))
+    }
+    LaunchedEffect(pressed, still) {
+        if (still) { rippleAlpha.snapTo(0f); return@LaunchedEffect }
+        if (pressed) { rippleAlpha.snapTo(1f); ripple.snapTo(0f); ripple.animateTo(1f, tween(320, easing = decelerate)) } else rippleAlpha.animateTo(0f, tween(200))
+    }
     val progress = indicator.value
     val ink = lerp(cs.onSurfaceVariant, cs.onSecondaryContainer, progress)
-    Column(modifier.fillMaxHeight().semantics(mergeDescendants = true) {
-        role = Role.Tab
-        this.selected = selected
-        onClick { activate(); true }
-    }
+    Column(modifier.fillMaxHeight().semantics { role = Role.Tab; this.selected = selected; onClick(label = item.label) { if (!selectedNow) haptics.tick(); clickNow(); true } }
         .pointerInput(Unit) {
             detectTapGestures(onPress = { at ->
                 pressX = at.x
-                if (!powerSave) scope.launch {
-                    launch { underlay.animateTo(1f, tween(90)) }
-                    rippleAlpha.snapTo(1f); ripple.snapTo(0f); ripple.animateTo(1f, tween(320, easing = decelerate))
-                }
-                tryAwaitRelease()
-                if (!still) scope.launch { launch { rippleAlpha.animateTo(0f, tween(200)) }; if (!alreadySelected) underlay.animateTo(0f, tween(200)) }
-            }, onTap = { if (!alreadySelected) haptics.tick(); activate() })
+                pressed = true
+                try { tryAwaitRelease() } finally { pressed = false }
+            }, onTap = { if (!selectedNow) haptics.tick(); clickNow() })
         }.pointerInput(Unit) { tabWidth = size.width.toFloat() },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(width = 64.dp, height = 32.dp), contentAlignment = Alignment.Center) {
@@ -131,14 +130,18 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
                 }
                 // The coloured indicator grows from the middle (and shrinks back into it).
                 if (progress > 0.001f) {
-                    val w = size.width * progress.coerceAtMost(1f)
-                    drawRoundRect(cs.secondaryContainer.copy(alpha = (progress * 3f).coerceAtMost(1f)), topLeft = Offset((size.width - w) / 2f, 0f), size = Size(w, size.height),
+                    val w = size.width * progress.coerceIn(0f, 1.1f)
+                    drawRoundRect(cs.secondaryContainer.copy(alpha = (progress * 3f).coerceIn(0f, 1f)), topLeft = Offset((size.width - w) / 2f, 0f), size = Size(w, size.height),
                         cornerRadius = CornerRadius(size.height / 2f))
                 }
             }
             MorphSymbol(item.icon, selected, size = 24.dp, color = ink)
         }
         Spacer(Modifier.height(4.dp))
-        Text(item.label, style = MaterialTheme.typography.labelMedium, color = lerp(cs.onSurfaceVariant, cs.onSurface, progress), maxLines = 1)
+        // Five destinations fit only with a label that does not grow with the system font past one and a fifth.
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, minOf(density.fontScale, 1.2f))) {
+            Text(item.label, style = MaterialTheme.typography.labelMedium, color = lerp(cs.onSurfaceVariant, cs.onSurface, progress), maxLines = 1)
+        }
     }
 }

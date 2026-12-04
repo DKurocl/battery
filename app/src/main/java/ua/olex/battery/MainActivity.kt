@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ChargingWorker.arm(applicationContext)
+        ua.olex.battery.surfaces.publishWidgetPreview(applicationContext)
         val reveal = RevealState(1f)
         SplashHandoff.install(this, reveal)
         setContent {

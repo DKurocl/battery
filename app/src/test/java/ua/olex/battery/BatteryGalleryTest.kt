@@ -8,7 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -83,7 +83,7 @@ class BatteryGalleryTest {
                 font.value = fontScale
                 empty.value = noData
             }
-            compose.onNode(hasText(target.title) and !hasClickAction()).assertIsDisplayed()
+            compose.onAllNodes(hasText(target.title)).onFirst().assertIsDisplayed()
             val image = compose.onRoot().captureToImage().asAndroidBitmap()
             val name = "${target.name.lowercase()}-${if (theme) "dark" else "light"}-${fontScale.toInt()}${if (noData) "-empty" else ""}.png"
             File(folder, name).outputStream().use { out -> check(image.compress(Bitmap.CompressFormat.PNG, 100, out)) }

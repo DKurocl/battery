@@ -51,3 +51,46 @@ class NavFilmTest {
         File("build/reports/morph").apply { mkdirs() }.resolve("nav-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
+
+/** Regression: after any sequence of taps no tab keeps a grey underlay (the first tab once kept it for good). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w412dp-h200dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class NavUnderlayTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun noGreyLeftBehind() {
+        var selected by mutableIntStateOf(0)
+        compose.setContent { FamilyTheme(dark = false) {
+            androidx.compose.material3.Surface(color = Surfaces.page) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                FamilyNavBar(listOf(NavItem("Home", "home"), NavItem("Apps", "apps"), NavItem("Books", "menu_book")), selected, { selected = it }) } } } }
+        fun tap(label: String) {
+            compose.onNodeWithText(label).performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(120)
+            compose.onNodeWithText(label).performTouchInput { up() }
+            compose.mainClock.advanceTimeBy(900)
+        }
+        fun pressAndSlideAway(label: String) {
+            compose.onNodeWithText(label).performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(150)
+            compose.onNodeWithText(label).performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, -600f)); up() }
+            compose.mainClock.advanceTimeBy(900)
+        }
+        compose.mainClock.autoAdvance = false
+        for (label in listOf("Apps", "Home", "Books", "Home", "Apps")) tap(label)
+        // A press that is cancelled by sliding away must not leave its underlay either (the first tab kept it).
+        pressAndSlideAway("Home"); pressAndSlideAway("Books")
+        compose.mainClock.advanceTimeBy(1000)
+        val b = compose.onRoot().captureToImage().asAndroidBitmap()
+        val density = 2.5f
+        java.io.File("build/reports/morph").apply { mkdirs() }.resolve("underlay.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        // The pills of the two tabs that are not chosen (Home and Books) must be the bar's own colour.
+        val y = b.height - (64 * density / 2f).toInt() - 20 - (12 * density).toInt()
+        val bar = b.getPixel(4, y)
+        for (tab in listOf(0, 2)) {
+            val cx = (b.width / 3f * (tab + 0.5f)).toInt()
+            val pill = b.getPixel(cx - (20 * density).toInt(), y)
+            org.junit.Assert.assertEquals("tab $tab kept a grey underlay", bar, pill)
+        }
+    }
+}

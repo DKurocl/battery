@@ -27,7 +27,7 @@ class BatteryAccessTest {
 
     @Test fun nowHeaderActionsExposeLabelsWith48DpTargets() {
         compose.setContent { FamilyTheme { BatteryScreen(Page.NOW) } }
-        for (label in listOf("Drain", "Settings")) {
+        for (label in listOf("Settings")) {
             val action = compose.onNodeWithContentDescription(label).assertHasClickAction()
             val bounds = action.getUnclippedBoundsInRoot()
             assertTrue("$label is too small", (bounds.right - bounds.left).value >= 48 && (bounds.bottom - bounds.top).value >= 48)

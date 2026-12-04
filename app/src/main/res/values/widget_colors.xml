@@ -1,4 +1,10 @@
 <resources>
-    <color name="widget_surface">@android:color/system_surface_light</color>
-    <color name="widget_text">@android:color/system_on_surface_light</color>
+    <!-- Colours are fixed pairs of the system palette (never a grey that depends on the wallpaper): charging takes the primary container,
+         everything else the secondary one, a hot or nearly empty battery a fixed red. -->
+    <color name="widget_charging_bg">@android:color/system_accent1_100</color>
+    <color name="widget_charging_text">@android:color/system_accent1_900</color>
+    <color name="widget_idle_bg">@android:color/system_accent2_100</color>
+    <color name="widget_idle_text">@android:color/system_accent2_900</color>
+    <color name="widget_alert_bg">#F9DEDC</color>
+    <color name="widget_alert_text">#410E0B</color>
 </resources>
