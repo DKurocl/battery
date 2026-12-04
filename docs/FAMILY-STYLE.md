@@ -118,6 +118,14 @@ Not used: large titles under the bar, centred titles, bare back arrows, differen
   RenderThread while the page fades up (`SplashHandoff`). Nothing flies across the screen.
 - Haptics: the family vocabulary (`Haptics`): tick for a choice, toggle on/off, confirm, like, play, pause.
 
+## 10a. Colour that means something
+
+Everything that is not a state (heroes of Health or Drain, tabs, bars, rows) takes the wallpaper's dynamic palette. A state has a fixed
+colour, because a wallpaper can hand the palette any hue, red included, and "all is well" must never come out red. `Status` in the kit has
+them, each with a light and a dark tone: **green** good, calm or charging; **amber** saving or partial (Battery Saver); **red** danger,
+hot or nearly empty. Dark tones are deep containers with a bright ink. A state is always also said in words and an icon, never by colour alone.
+Widgets use the same pairs as fixed resources.
+
 ## 11. Never
 
 Material default switches; large or centred titles; value text on the right of a row; chevrons in

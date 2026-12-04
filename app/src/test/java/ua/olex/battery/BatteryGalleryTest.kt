@@ -98,4 +98,35 @@ class BatteryGalleryTest {
             }
         }
     }
+
+    /** The Now page in each state that has its own colour: charging (green), hot (red), low (red), Battery Saver (amber), plain battery (the wallpaper's tone). */
+    @Test fun rendersNowInEveryColourState() {
+        val state = mutableStateOf(0)
+        val dark = mutableStateOf(false)
+        fun sample(level: Int, current: Int, temp: Double, st: BatteryState, plug: PlugType) =
+            Sample(1_788_888_888_000, level, 1_800_000, current, 4000, temp, st, plug)
+        val cases = listOf(
+            "charging" to (sample(49, 1_630_000, 31.0, BatteryState.CHARGING, PlugType.AC) to false),
+            "hot" to (sample(49, 1_630_000, 41.2, BatteryState.CHARGING, PlugType.AC) to false),
+            "low" to (sample(12, -420_000, 29.0, BatteryState.DISCHARGING, PlugType.NONE) to false),
+            "saver" to (sample(64, -300_000, 28.0, BatteryState.DISCHARGING, PlugType.NONE) to true),
+            "battery" to (sample(64, -300_000, 28.0, BatteryState.DISCHARGING, PlugType.NONE) to false),
+        )
+        compose.setContent {
+            val (sample, saver) = cases[state.value].second
+            FamilyTheme(dark = dark.value) {
+                CompositionLocalProvider(ua.olex.family.LocalPowerSave provides saver) {
+                    val reading = Reading(sample, null, Health.GOOD, 125)
+                    BatteryScreen(Page.NOW, live = Live(reading, List(12) { (sample.currentUa ?: 0) / 1000.0 + it * 8 },
+                        fullInMs = (38 * 60_000L).takeIf { sample.state == BatteryState.CHARGING }, emptyInMs = (6 * 3_600_000L + 20 * 60_000L).takeIf { sample.state != BatteryState.CHARGING }), settings = BatterySettings(designMah = 5000))
+                }
+            }
+        }
+        val folder = File("build/reports/battery-gallery").apply { mkdirs() }
+        for (theme in listOf(false, true)) for ((index, case) in cases.withIndex()) {
+            compose.runOnIdle { state.value = index; dark.value = theme }
+            val image = compose.onRoot().captureToImage().asAndroidBitmap()
+            File(folder, "now-${case.first}-${if (theme) "dark" else "light"}.png").outputStream().use { out -> check(image.compress(Bitmap.CompressFormat.PNG, 100, out)) }
+        }
+    }
 }

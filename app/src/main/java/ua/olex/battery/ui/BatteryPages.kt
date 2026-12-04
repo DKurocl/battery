@@ -75,6 +75,8 @@ import ua.olex.family.ROW_GAP_DP
 import ua.olex.family.RollingNumber
 import ua.olex.family.RowPlace
 import ua.olex.family.StatTile
+import ua.olex.family.Status
+import ua.olex.family.StatusColors
 import ua.olex.family.Surfaces
 import ua.olex.family.UiTokens
 
@@ -95,8 +97,20 @@ internal fun ColumnScope.NowPage(live: Live, settings: BatterySettings, drain: (
     }
     val estimate = live.fullInMs?.let { if (it == 0L) "Fully charged" else "${duration(it)} to full" }
         ?: live.emptyInMs?.let { "${duration(it)} remaining" }
-    HeroCard {
-        val ink = cs.onPrimaryContainer
+    val temperature = sample?.temperatureC
+    val hot = (temperature ?: 0.0) >= 40.0 || reading?.health == Health.OVERHEAT
+    val charging = sample?.state == BatteryState.CHARGING
+    val low = !charging && (sample?.level ?: 100) <= 15
+    val saver = ua.olex.family.LocalPowerSave.current
+    // As Android shows the battery: green while charging, red when hot or nearly empty, amber in Battery Saver, otherwise the wallpaper's tone.
+    val tone = when {
+        hot || low -> Status.bad()
+        charging -> Status.good()
+        saver -> Status.warn()
+        else -> StatusColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
+    }
+    HeroCard(container = tone.paper) {
+        val ink = tone.ink
         val watts = sample?.watts?.let { unit(abs(it), "W") }
         Text(listOfNotNull(state, watts).joinToString(" · "), color = ink, style = MaterialTheme.typography.titleMedium)
         if (current == null) {
@@ -106,21 +120,19 @@ internal fun ColumnScope.NowPage(live: Live, settings: BatterySettings, drain: (
             val number = String.format(LocalConfiguration.current.locales[0], if (current > 0) "%+.0f" else "%.0f", current / 1000.0)
             RollingNumber("$number mA", MaterialTheme.typography.displayMedium.copy(color = ink), tabular = true)
         }
-        sample?.level?.let { LevelBar(it, estimate, ink, Modifier.padding(top = 8.dp)) }
+        sample?.level?.let { LevelBar(it, estimate, ink, tone.accent, Modifier.padding(top = 8.dp)) }
         if (live.currents.count { it != null } >= 2) {
-            Trend(live.currents, "Current over the last 60 seconds", ink, Modifier.padding(top = 8.dp))
+            Trend(live.currents, "Current over the last 60 seconds", tone.accent, Modifier.padding(top = 8.dp))
             Text("Last 60 seconds", color = ink, style = MaterialTheme.typography.labelMedium)
         }
     }
-    val temperature = sample?.temperatureC
-    val hot = (temperature ?: 0.0) >= 40.0 || reading?.health == Health.OVERHEAT
     Tiles(
-        (if (hot) "Temperature · very hot" else "Temperature") to temperature.text(settings.temperature),
+        (if (hot) "Very hot" else "Temperature") to temperature.text(settings.temperature),
         "Voltage" to (sample?.voltageMv?.let { unit(it / 1000.0, "V", 2) } ?: UNAVAILABLE),
         "Power source" to (plug(sample?.plug) ?: UNAVAILABLE),
         "Health" to (health(reading?.health) ?: UNAVAILABLE),
         "Cycle count" to (reading?.cycleCount?.toString() ?: UNAVAILABLE),
-        alert = if (hot) "Temperature · very hot" else null,
+        alert = if (hot) "Very hot" else null,
     )
     FamilyGroup(null, listOf(
         { pos -> FamilyRow(pos, "Drain between charges", "How fast the battery empties", leading = { EntryIcon(Glyph.TIMER) }, onClick = drain) },
@@ -166,11 +178,12 @@ internal fun ColumnScope.SessionPage(entry: HistoryEntry?, points: List<Sample>,
     }
     val row = entry.row
     val cs = MaterialTheme.colorScheme
-    HeroCard {
+    val good = Status.good()
+    HeroCard(container = good.paper) {
         Text(listOfNotNull(date(row.startedAt), row.endedAt?.let { duration(it - row.startedAt) }).joinToString(" · "),
-            style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
-        Text("${level(row.startLevel)} to ${level(row.endLevel)}", style = MaterialTheme.typography.displayMedium, color = cs.onPrimaryContainer)
-        Text(listOfNotNull(entry.charger, plug(row.plug)).distinct().joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer)
+            style = MaterialTheme.typography.titleMedium, color = good.ink)
+        Text("${level(row.startLevel)} to ${level(row.endLevel)}", style = MaterialTheme.typography.displayMedium, color = good.ink)
+        Text(listOfNotNull(entry.charger, plug(row.plug)).distinct().joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = good.ink)
     }
     val peak = entry.stats?.peakTemperatureC
     val hot = (peak ?: 0.0) >= 40.0
@@ -178,8 +191,8 @@ internal fun ColumnScope.SessionPage(entry: HistoryEntry?, points: List<Sample>,
         "Energy" to (entry.stats?.energyWh?.let { unit(it, "Wh") } ?: UNAVAILABLE),
         "Peak power" to (entry.stats?.peakWatts?.let { unit(it, "W") } ?: UNAVAILABLE),
         "Average power" to (entry.stats?.average()?.let { unit(it, "W") } ?: UNAVAILABLE),
-        (if (hot) "Peak temperature · very hot" else "Peak temperature") to peak.text(settings.temperature),
-        alert = if (hot) "Peak temperature · very hot" else null,
+        (if (hot) "Very hot peak" else "Peak temperature") to peak.text(settings.temperature),
+        alert = if (hot) "Very hot peak" else null,
     )
     val times = points.firstOrNull()?.timeMs?.let(::time) to points.lastOrNull()?.timeMs?.let(::time)
     Plot("Power", points.map { it.watts }, times, "W")
@@ -329,15 +342,15 @@ private fun Tiles(vararg facts: Pair<String, String>, alert: String? = null) {
 }
 
 @Composable
-private fun LevelBar(level: Int, note: String?, ink: Color, modifier: Modifier = Modifier) {
+private fun LevelBar(level: Int, note: String?, ink: Color, fill: Color, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("$level%", style = MaterialTheme.typography.titleLarge, color = ink)
             if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = ink)
         }
-        Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(ink.copy(alpha = 0.18f))
+        Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f))
             .semantics { contentDescription = "Battery level $level percent" }) {
-            Box(Modifier.fillMaxWidth(level.coerceIn(0, 100) / 100f).height(12.dp).clip(CircleShape).background(ink))
+            Box(Modifier.fillMaxWidth(level.coerceIn(0, 100) / 100f).height(12.dp).clip(CircleShape).background(fill))
         }
     }
 }

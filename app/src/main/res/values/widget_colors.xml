@@ -1,8 +1,8 @@
 <resources>
-    <!-- Colours are fixed pairs of the system palette (never a grey that depends on the wallpaper): charging takes the primary container,
+    <!-- Colours are fixed pairs of the system palette (never a grey that depends on the wallpaper): charging a fixed green (as Android shows it),
          everything else the secondary one, a hot or nearly empty battery a fixed red. -->
-    <color name="widget_charging_bg">@android:color/system_accent1_100</color>
-    <color name="widget_charging_text">@android:color/system_accent1_900</color>
+    <color name="widget_charging_bg">#C9F0D6</color>
+    <color name="widget_charging_text">#00210F</color>
     <color name="widget_idle_bg">@android:color/system_accent2_100</color>
     <color name="widget_idle_text">@android:color/system_accent2_900</color>
     <color name="widget_alert_bg">#F9DEDC</color>
