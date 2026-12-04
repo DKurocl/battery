@@ -3,6 +3,7 @@ package ua.olex.battery.data
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.map
@@ -15,6 +16,7 @@ data class BatterySettings(
     val temperature: TemperatureUnit = TemperatureUnit.CELSIUS,
     val notificationLevel: Int? = null,
     val retention: Retention = Retention.FOREVER,
+    val hotWarning: Boolean = false,
 )
 
 private val Context.batterySettings by preferencesDataStore("battery_settings")
@@ -26,6 +28,8 @@ class SettingsStore(context: Context) {
     private val notification = intPreferencesKey("notify_at_level")
     private val retention = stringPreferencesKey("retention")
     private val lastAlert = stringPreferencesKey("last_charge_alert")
+    private val hot = androidx.datastore.preferences.core.booleanPreferencesKey("hot_warning")
+    private val lastHot = longPreferencesKey("last_hot_warning_session")
 
     val settings = store.data.map {
         BatterySettings(
@@ -33,6 +37,7 @@ class SettingsStore(context: Context) {
             temperature = TemperatureUnit.entries.firstOrNull { unit -> unit.name == it[temperature] } ?: TemperatureUnit.CELSIUS,
             notificationLevel = it[notification],
             retention = Retention.entries.firstOrNull { keep -> keep.name == it[retention] } ?: Retention.FOREVER,
+            hotWarning = it[hot] ?: false,
         )
     }
 
@@ -48,6 +53,14 @@ class SettingsStore(context: Context) {
 
     suspend fun setTemperature(value: TemperatureUnit) { store.edit { it[temperature] = value.name } }
     suspend fun setRetention(value: Retention) { store.edit { it[retention] = value.name } }
+    suspend fun setHotWarning(value: Boolean) { store.edit { it[hot] = value } }
+
+    /** One heat warning per charging session. */
+    suspend fun claimHotWarning(sessionId: Long): Boolean {
+        var claimed = false
+        store.edit { if (it[lastHot] != sessionId) { it[lastHot] = sessionId; claimed = true } }
+        return claimed
+    }
 
     suspend fun claimChargeAlert(sessionId: Long, level: Int): Boolean {
         val stamp = "$sessionId:$level"

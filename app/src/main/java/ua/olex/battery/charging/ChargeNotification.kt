@@ -18,10 +18,12 @@ internal class ChargeNotification(private val context: BatteryApp) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     suspend fun show(sessionId: Long, samples: List<Sample>, settings: BatterySettings) {
+        warnWhenHot(sessionId, samples.last(), settings)
         if (settings.notificationLevel == null ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            clear()
+            manager.cancel(ID)
+            manager.cancel(ALERT_ID)
             return
         }
         val latest = samples.last()
@@ -52,9 +54,29 @@ internal class ChargeNotification(private val context: BatteryApp) {
         }
     }
 
+    /** A battery that gets hot while charging, once per session: the phone is on the charger, so the warning costs nothing. */
+    private suspend fun warnWhenHot(sessionId: Long, latest: Sample, settings: BatterySettings) {
+        val temperature = latest.temperatureC ?: return
+        if (!settings.hotWarning || temperature < HOT_C ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ||
+            !context.settings.claimHotWarning(sessionId)
+        ) return
+        manager.createNotificationChannel(NotificationChannel(HEAT, "Battery heat", NotificationManager.IMPORTANCE_HIGH))
+        val shown = String.format(Locale.getDefault(), if (settings.temperature == ua.olex.battery.data.TemperatureUnit.CELSIUS) "%.1f °C" else "%.1f °F",
+            if (settings.temperature == ua.olex.battery.data.TemperatureUnit.CELSIUS) temperature else temperature * 1.8 + 32)
+        manager.notify(HEAT_ID, Notification.Builder(context, HEAT)
+            .setSmallIcon(R.drawable.battery_mono)
+            .setContentTitle("Battery is hot · $shown")
+            .setContentText("Charging may slow down. Move the phone out of the sun or off a soft surface.")
+            .setContentIntent(context.openBattery())
+            .setAutoCancel(true)
+            .build())
+    }
+
     fun clear() {
         manager.cancel(ID)
         manager.cancel(ALERT_ID)
+        manager.cancel(HEAT_ID)
     }
 
     companion object {
@@ -62,5 +84,8 @@ internal class ChargeNotification(private val context: BatteryApp) {
         private const val CHANNEL = "charging"
         private const val ALERT_ID = 2
         private const val ALERTS = "charge-level"
+        private const val HEAT = "battery-heat"
+        private const val HEAT_ID = 3
+        private const val HOT_C = 42.0
     }
 }

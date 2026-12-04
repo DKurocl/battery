@@ -75,6 +75,7 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = v
     var overlay by rememberSaveable { mutableStateOf<Page?>(null) }
     var session by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingLevel by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingHot by rememberSaveable { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val history by vm.history.collectAsStateWithLifecycle()
@@ -88,8 +89,11 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = v
     val messages = remember { Messages() }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> uri?.let(vm::export) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) vm.setNotification(pendingLevel) else vm.feedback.value = "Notification permission was declined"
+        if (allowed) {
+            if (pendingHot) vm.setHotWarning(true) else vm.setNotification(pendingLevel)
+        } else vm.feedback.value = "Notification permission was declined"
         pendingLevel = null
+        pendingHot = false
     }
     val shown = overlay ?: topPages[tab]
     LaunchedEffect(shown, owner) {
@@ -140,6 +144,12 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = v
                     },
                     export = { export.launch("battery-history.csv") },
                     systemBattery = systemBattery,
+                    setHotWarning = { on ->
+                        if (on && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            pendingHot = true
+                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else vm.setHotWarning(on)
+                    },
                 )
             }
             if (place != null) screen(place)
@@ -194,7 +204,9 @@ internal fun BatteryPage(
     setNotification: (Int?) -> Unit = {},
     export: () -> Unit = {},
     systemBattery: () -> Unit = {},
+    setHotWarning: (Boolean) -> Unit = {},
 ) {
+    val haptics = ua.olex.family.rememberHaptics()
     if (page == Page.TEMPERATURE || page == Page.RETENTION) {
         val temperaturePage = page == Page.TEMPERATURE
         val labels = if (temperaturePage) listOf("Celsius", "Fahrenheit") else listOf("3 months", "12 months", "Forever")
@@ -216,13 +228,13 @@ internal fun BatteryPage(
         },
     ) {
         when (page) {
-            Page.NOW -> NowPage(live, settings, { go(Page.DRAIN) }, systemBattery)
-            Page.CHARGING -> ChargingPage(history, settings, open) { go(Page.CHARGERS) }
+            Page.NOW -> NowPage(live, settings, { haptics.tick(); go(Page.DRAIN) }, systemBattery)
+            Page.CHARGING -> ChargingPage(history, settings, { haptics.tick(); open(it) }) { haptics.tick(); go(Page.CHARGERS) }
             Page.HEALTH -> HealthPage(history, reading ?: live.reading, settings) { go(Page.CAPACITY) }
             Page.SESSION -> SessionPage(selected, points, settings) { go(Page.CHARGER_NAME) }
             Page.CHARGERS -> ChargersPage(history)
             Page.DRAIN -> DrainPage(history, screenDrain, systemBattery)
-            Page.SETTINGS -> SettingsPage(settings, go, export, systemBattery)
+            Page.SETTINGS -> SettingsPage(settings, { haptics.tick(); go(it) }, export, systemBattery, setHotWarning)
             Page.TEMPERATURE, Page.RETENTION -> Unit
             Page.CAPACITY -> InputPage("Capacity (mAh)", settings.designMah?.toString().orEmpty(), 6,
                 numeric = true, valid = { it.isBlank() || it.toIntOrNull()?.let { n -> n in 1..100_000 } == true }) {

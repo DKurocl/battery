@@ -2,6 +2,11 @@
 
 package ua.olex.battery.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,13 +32,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -71,10 +79,12 @@ import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import ua.olex.family.GroupTitle
 import ua.olex.family.HeroCard
+import ua.olex.family.LocalPowerSave
 import ua.olex.family.ROW_GAP_DP
 import ua.olex.family.RollingNumber
 import ua.olex.family.RowPlace
 import ua.olex.family.StatTile
+import ua.olex.family.SwitchRow
 import ua.olex.family.Status
 import ua.olex.family.StatusColors
 import ua.olex.family.Surfaces
@@ -82,26 +92,41 @@ import ua.olex.family.UiTokens
 
 private const val UNAVAILABLE = "Not available"
 
+/** Charging speed words: under 5 W is slow, 15 W and over is rapid. */
+private const val SLOW_W = 5.0
+private const val RAPID_W = 15.0
+
 @Composable
 internal fun ColumnScope.NowPage(live: Live, settings: BatterySettings, drain: () -> Unit, systemBattery: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val reading = live.reading
     val sample = reading?.sample
     val current = sample?.currentUa
+    val rate = sample?.watts?.let { abs(it) }
     val state = when (sample?.state) {
-        BatteryState.CHARGING -> "Charging"
+        // As Android words it: the speed is part of the state.
+        BatteryState.CHARGING -> when {
+            rate == null -> "Charging"
+            rate >= RAPID_W -> "Charging rapidly"
+            rate < SLOW_W -> "Charging slowly"
+            else -> "Charging"
+        }
         BatteryState.DISCHARGING -> "Discharging"
         BatteryState.FULL -> "Fully charged"
         BatteryState.IDLE -> "Not charging"
         else -> "Battery status unavailable"
     }
-    val estimate = live.fullInMs?.let { if (it == 0L) "Fully charged" else "${duration(it)} to full" }
+    val estimate = live.fullInMs?.let { if (it == 0L) "Fully charged" else "Full by ${time(System.currentTimeMillis() + it)} · ${duration(it)}" }
         ?: live.emptyInMs?.let { "${duration(it)} remaining" }
     val temperature = sample?.temperatureC
     val hot = (temperature ?: 0.0) >= 40.0 || reading?.health == Health.OVERHEAT
     val charging = sample?.state == BatteryState.CHARGING
     val low = !charging && (sample?.level ?: 100) <= 15
     val saver = ua.olex.family.LocalPowerSave.current
+    // A little feedback when the charger is connected or removed while the page is open.
+    val haptics = ua.olex.family.rememberHaptics()
+    var seen by remember { androidx.compose.runtime.mutableStateOf(charging) }
+    LaunchedEffect(charging) { if (charging != seen) { if (charging) haptics.confirm() else haptics.tick(); seen = charging } }
     // As Android shows the battery: green while charging, red when hot or nearly empty, amber in Battery Saver, otherwise the wallpaper's tone.
     val tone = when {
         hot || low -> Status.bad()
@@ -132,7 +157,7 @@ internal fun ColumnScope.NowPage(live: Live, settings: BatterySettings, drain: (
         "Power source" to (plug(sample?.plug) ?: UNAVAILABLE),
         "Health" to (health(reading?.health) ?: UNAVAILABLE),
         "Cycle count" to (reading?.cycleCount?.toString() ?: UNAVAILABLE),
-        alert = if (hot) "Very hot" else null,
+        alert = if (hot) "Very hot" else null, rolling = true,
     )
     FamilyGroup(null, listOf(
         { pos -> FamilyRow(pos, "Drain between charges", "How fast the battery empties", leading = { EntryIcon(Glyph.TIMER) }, onClick = drain) },
@@ -149,7 +174,7 @@ internal fun ColumnScope.ChargingPage(history: History, settings: BatterySetting
     val days = history.entries.groupBy { day(it.row.startedAt) }.entries.toList()
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ROW_GAP_DP.dp)) {
         item {
-            FamilyRow(RowPlace.Alone, "Charger check", "Rank chargers by median peak power",
+            FamilyRow(RowPlace.Alone, "Charger check", history.chargers.firstOrNull()?.let { "Best: ${it.name}, ${unit(it.medianPeakWatts, "W")} median peak" } ?: "Rank chargers by median peak power",
                 Modifier.padding(top = 8.dp), leading = { AccentDisc(Glyph.BOLT, Accent.BATTERY) }, onClick = chargers)
         }
         days.forEach { (date, entries) ->
@@ -231,14 +256,14 @@ internal fun ColumnScope.HealthPage(history: History, reading: Reading?, setting
             Text("Estimated health", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
             if (percent != null) {
                 RollingNumber(unit(percent, "%", 0), MaterialTheme.typography.displayMedium.copy(color = cs.onPrimaryContainer), tabular = true)
-                Text("${unit(estimate.medianMah, "mAh", 0)} of ${settings.designMah} mAh when new", style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer)
+                Text("${unit(estimate.medianMah, "mAh", 0)} of ${settings.designMah} mAh when new · ${wear(percent)}", style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer)
             } else {
                 RollingNumber(unit(estimate.medianMah, "mAh", 0), MaterialTheme.typography.displayMedium.copy(color = cs.onPrimaryContainer), tabular = true)
                 Text("Enter the design capacity to see health in percent", style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer)
             }
         }
         Tiles(
-            "Capacity spread" to "${unit(estimate.minMah, "", 0).trim()} to ${unit(estimate.maxMah, "mAh", 0)}",
+            "Spread (mAh)" to "${unit(estimate.minMah, "", 0).trim()} to ${unit(estimate.maxMah, "", 0).trim()}",
             "Cycle count" to (reading?.cycleCount?.toString() ?: UNAVAILABLE),
         )
         Plot("Capacity trend", history.capacityTimeline, null, "mAh", 0)
@@ -286,7 +311,7 @@ private fun Drain.format() =
     listOfNotNull(unit(percentPerHour, "% per hour"), averageMa?.let { unit(it, "mA") }).joinToString(" · ")
 
 @Composable
-internal fun ColumnScope.SettingsPage(settings: BatterySettings, go: (Page) -> Unit, export: () -> Unit, systemBattery: () -> Unit) {
+internal fun ColumnScope.SettingsPage(settings: BatterySettings, go: (Page) -> Unit, export: () -> Unit, systemBattery: () -> Unit, setHotWarning: (Boolean) -> Unit = {}) {
     FamilyGroup("Display and history", listOf(
         { pos -> FamilyRow(pos, "Design capacity", settings.designMah?.let { "$it mAh" } ?: "Set manually", onClick = { go(Page.CAPACITY) }) },
         { pos -> FamilyRow(pos, "Temperature unit", settings.temperature.title(), onClick = { go(Page.TEMPERATURE) }) },
@@ -296,6 +321,7 @@ internal fun ColumnScope.SettingsPage(settings: BatterySettings, go: (Page) -> U
     FamilyGroup("Charging", listOf(
         { pos -> FamilyRow(pos, "Charge notification", settings.notificationLevel?.let { "Notify at $it%" } ?: "Off",
             onClick = { go(Page.NOTIFICATION) }) },
+        { pos -> SwitchRow(pos, "Hot battery warning", "Notify once per charge when the battery gets hot", settings.hotWarning, onChange = setHotWarning) },
         { pos -> FamilyRow(pos, "Battery settings", "Charging optimization", onClick = systemBattery) },
     ), Modifier.padding(top = 8.dp))
 }
@@ -317,7 +343,7 @@ internal fun ColumnScope.InputPage(
 
 /** Facts in tiles, two to a row; an odd last one takes the whole row. A tile named in [alert] turns to the error container. */
 @Composable
-private fun Tiles(vararg facts: Pair<String, String>, alert: String? = null) {
+private fun Tiles(vararg facts: Pair<String, String>, alert: String? = null, rolling: Boolean = false) {
     val gap = UiTokens.rowGap
     val rows = facts.toList().chunked(2)
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -334,7 +360,7 @@ private fun Tiles(vararg facts: Pair<String, String>, alert: String? = null) {
                         bottomEnd = if (right) bottom else UiTokens.innerCorner,
                         bottomStart = if (c == 0) bottom else UiTokens.innerCorner,
                     )
-                    StatTile(label, value, Modifier.weight(1f).fillMaxSize(), alert = label == alert, shape = shape)
+                    StatTile(label, value, Modifier.weight(1f).fillMaxSize(), alert = label == alert, rolling = rolling, shape = shape)
                 }
             }
         }
@@ -348,9 +374,12 @@ private fun LevelBar(level: Int, note: String?, ink: Color, fill: Color, modifie
             Text("$level%", style = MaterialTheme.typography.titleLarge, color = ink)
             if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = ink)
         }
+        val still = LocalPowerSave.current
+        val shown by animateFloatAsState(level.coerceIn(0, 100) / 100f, if (still) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(), label = "Level")
+        val color by animateColorAsState(fill, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "Level tone")
         Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f))
             .semantics { contentDescription = "Battery level $level percent" }) {
-            Box(Modifier.fillMaxWidth(level.coerceIn(0, 100) / 100f).height(12.dp).clip(CircleShape).background(fill))
+            Box(Modifier.fillMaxWidth(shown).height(12.dp).clip(CircleShape).background(color))
         }
     }
 }
@@ -381,7 +410,7 @@ private fun Plot(title: String, values: List<Double?>, times: Pair<String?, Stri
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text("${unit(present.min(), "", decimals).trim()} to ${unit(present.max(), suffix, decimals)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Trend(values.map { it?.let(convert) }, title, MaterialTheme.colorScheme.primary, Modifier.padding(top = 8.dp), fill = true)
+            Trend(values.map { it?.let(convert) }, title, MaterialTheme.colorScheme.primary, Modifier.padding(top = 8.dp), fill = true, reveal = true)
             if (times?.first != null && times.second != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(times.first!!, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -393,7 +422,11 @@ private fun Plot(title: String, values: List<Double?>, times: Pair<String?, Stri
 }
 
 @Composable
-private fun Trend(values: List<Double?>, label: String, line: Color, modifier: Modifier = Modifier, fill: Boolean = false) {
+private fun Trend(values: List<Double?>, label: String, line: Color, modifier: Modifier = Modifier, fill: Boolean = false, reveal: Boolean = false) {
+    // A chart opens left to right once, when it first appears; a live one never replays and Battery Saver skips it.
+    val still = LocalPowerSave.current
+    val wipe = remember { Animatable(if (reveal && !still) 0f else 1f) }
+    LaunchedEffect(Unit) { if (wipe.value < 1f) wipe.animateTo(1f, tween(650, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) }
     val present = values.filterNotNull()
     val high = present.maxOrNull() ?: return
     val low = present.minOrNull() ?: return
@@ -407,6 +440,7 @@ private fun Trend(values: List<Double?>, label: String, line: Color, modifier: M
         )
         val ink = if (fill) grid else line.copy(alpha = 0.3f)
         for (g in listOf(pad, size.height / 2, size.height - pad)) drawLine(ink, Offset(0f, g), Offset(size.width, g), 1.dp.toPx())
+        clipRect(right = size.width * wipe.value) {
         val path = Path()
         var started = false
         var last: Offset? = null
@@ -422,11 +456,18 @@ private fun Trend(values: List<Double?>, label: String, line: Color, modifier: M
         }
         drawPath(path, line, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         last?.let { drawCircle(line, 5.dp.toPx(), it) }
+        }
     }
 }
 
 private fun ua.olex.battery.data.SessionStats.average(): Double? =
     sampledMs?.takeIf { it > 0 }?.let { duration -> energyWh?.times(3_600_000)?.div(duration) }
+
+private fun wear(percent: Double): String = when {
+    percent >= 90 -> "excellent"
+    percent >= 80 -> "good"
+    else -> "worn"
+}
 
 private fun level(value: Int?): String = value?.let { "$it%" } ?: UNAVAILABLE
 private fun plug(value: PlugType?): String? = when (value) {
