@@ -157,7 +157,7 @@ jobs:
   smoke_signed:
     needs: sign
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'M6: release Battery'
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release ')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -186,7 +186,7 @@ jobs:
   publish:
     needs: smoke_signed
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'M6: release Battery'
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release ')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
