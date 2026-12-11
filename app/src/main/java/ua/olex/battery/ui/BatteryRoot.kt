@@ -10,15 +10,6 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +45,6 @@ import ua.olex.family.FamilyNavBar
 import ua.olex.family.Glyph
 import ua.olex.family.HeaderAction
 import ua.olex.family.LocalPageEnter
-import ua.olex.family.LocalPowerSave
 import ua.olex.family.MessageHost
 import ua.olex.family.Messages
 import ua.olex.family.NavItem
@@ -66,8 +56,11 @@ import ua.olex.family.Surfaces
 internal enum class Page(val title: String) {
     NOW("Now"), CHARGING("Charging"), HEALTH("Health"), SESSION("Session"),
     CHARGERS("Charger check"), DRAIN("Drain"), SETTINGS("Settings"), TEMPERATURE("Temperature unit"),
-    RETENTION("Keep history"), CAPACITY("Design capacity"), NOTIFICATION("Charge notification"), CHARGER_NAME("Name charger"),
+    RETENTION("Keep history"), NOTIFICATION("Charge alert"),
 }
+
+/** A value typed in a dialog over its page, as Settings renames a device: the design capacity, a charger's name. */
+internal enum class Edit { CAPACITY, CHARGER }
 
 @Composable
 internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = viewModel()) {
@@ -76,6 +69,8 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = v
     var session by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingLevel by rememberSaveable { mutableStateOf<Int?>(null) }
     var pendingHot by rememberSaveable { mutableStateOf(false) }
+    var pendingLive by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<Edit?>(null) }
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val history by vm.history.collectAsStateWithLifecycle()
@@ -90,10 +85,11 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = v
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> uri?.let(vm::export) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) {
-            if (pendingHot) vm.setHotWarning(true) else vm.setNotification(pendingLevel)
+            if (pendingHot) vm.setHotWarning(true) else if (pendingLive) vm.setLiveCharging(true) else vm.setNotification(pendingLevel)
         } else vm.feedback.value = "Notification permission was declined"
         pendingLevel = null
         pendingHot = false
+        pendingLive = false
     }
     val shown = overlay ?: topPages[tab]
     LaunchedEffect(shown, owner) {
@@ -109,11 +105,10 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = v
     }
     // Every page opens from the tabs and Back returns along the way it came.
     fun backFrom(o: Page?): Page? = when (o) {
-        Page.CHARGER_NAME -> Page.SESSION
-        Page.TEMPERATURE, Page.RETENTION, Page.CAPACITY, Page.NOTIFICATION -> Page.SETTINGS
+        Page.TEMPERATURE, Page.RETENTION, Page.NOTIFICATION -> Page.SETTINGS
         else -> null
     }
-    fun depth(o: Page?) = when (o) { null -> 0; Page.SESSION, Page.CHARGERS, Page.DRAIN, Page.SETTINGS -> 1; Page.CHARGER_NAME, Page.TEMPERATURE, Page.RETENTION, Page.CAPACITY, Page.NOTIFICATION -> 2; else -> 1 }
+    fun depth(o: Page?) = when (o) { null -> 0; Page.SESSION, Page.CHARGERS, Page.DRAIN, Page.SETTINGS -> 1; Page.TEMPERATURE, Page.RETENTION, Page.NOTIFICATION -> 2; else -> 1 }
     val back = { overlay = backFrom(overlay) }
     val systemBattery = {
         if (!openSettings(context, Intent.ACTION_POWER_USAGE_SUMMARY) &&
@@ -121,21 +116,16 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = v
             !openSettings(context, Settings.ACTION_SETTINGS)
         ) vm.feedback.value = "Battery settings are unavailable"
     }
-    val still = LocalPowerSave.current
-    val decelerate = remember { CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f) }
-    val accelerate = remember { CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f) }
     Box(modifier.fillMaxSize()) {
         PageHost(overlay, ::backFrom, ::depth, back) { place ->
             val screen: @Composable (Page) -> Unit = { target ->
                 BatteryPage(
                     page = target, live = live, reading = reading, history = history, settings = settings, screenDrain = screenDrain,
                     selected = history.entries.firstOrNull { it.row.id == session }, points = points,
-                    go = { overlay = it }, back = back,
+                    go = { overlay = it }, back = back, edit = { editing = it },
                     open = { session = it; overlay = Page.SESSION },
                     chooseTemperature = vm::setTemperature,
                     chooseRetention = vm::setRetention,
-                    saveCapacity = vm::setCapacity,
-                    saveCharger = { name -> session?.let { vm.saveCharger(it, name) } },
                     setNotification = { level ->
                         if (level != null && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             pendingLevel = level
@@ -150,28 +140,29 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = v
                             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else vm.setHotWarning(on)
                     },
+                    setLiveCharging = { on ->
+                        if (on && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            pendingLive = true
+                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else vm.setLiveCharging(on)
+                    },
                 )
             }
             if (place != null) screen(place)
             else CompositionLocalProvider(LocalPageEnter provides PageEnter.NONE) {
-                // One bar under every tab, outside the pages: a tab fades through (the old one out in 90 ms, the new one in over 210 ms
-                // as it grows from 92 %) while the bar stays, so its pill and icon gestures play.
+                // One bar under every tab, outside the pages. As in Clock, a tab's content changes at once (a cut) and the motion is the
+                // bar's: the ink, the pill and the icon's own gesture (FAMILY-STYLE 5, "Destination changes").
                 Column(Modifier.fillMaxSize()) {
-                    AnimatedContent(
-                        targetState = tab,
-                        modifier = Modifier.weight(1f).background(Surfaces.page).consumeWindowInsets(WindowInsets.navigationBars),
-                        transitionSpec = {
-                            if (still) EnterTransition.None togetherWith ExitTransition.None
-                            else (fadeIn(tween(210, 90, decelerate)) + scaleIn(tween(210, 90, decelerate), initialScale = 0.92f)) togetherWith
-                                fadeOut(tween(90, 0, accelerate))
-                        },
-                        label = "tab",
-                    ) { index -> screen(topPages[index]) }
+                    androidx.compose.runtime.key(tab) {
+                        Box(Modifier.weight(1f).background(Surfaces.page).consumeWindowInsets(WindowInsets.navigationBars)) { screen(topPages[tab]) }
+                    }
                     FamilyNavBar(tabs, tab, { tab = it })
                 }
             }
         }
         MessageHost(messages, if (overlay == null) 64.dp + 8.dp else 8.dp, Modifier.fillMaxSize().navigationBarsPadding())
+        EditDialog(editing, settings, history.entries.firstOrNull { it.row.id == session }?.charger, { editing = null },
+            saveCapacity = vm::setCapacity, saveCharger = { name -> session?.let { vm.saveCharger(it, name) } })
     }
 }
 
@@ -196,15 +187,15 @@ internal fun BatteryPage(
     points: List<Sample> = emptyList(),
     go: (Page) -> Unit = {},
     back: () -> Unit = {},
+    edit: (Edit) -> Unit = {},
     open: (Long) -> Unit = {},
     chooseTemperature: (ua.olex.battery.data.TemperatureUnit) -> Unit = {},
     chooseRetention: (ua.olex.battery.data.Retention) -> Unit = {},
-    saveCapacity: (Int?) -> Unit = {},
-    saveCharger: (String) -> Unit = {},
     setNotification: (Int?) -> Unit = {},
     export: () -> Unit = {},
     systemBattery: () -> Unit = {},
     setHotWarning: (Boolean) -> Unit = {},
+    setLiveCharging: (Boolean) -> Unit = {},
 ) {
     val haptics = ua.olex.family.rememberHaptics()
     if (page == Page.TEMPERATURE || page == Page.RETENTION) {
@@ -230,23 +221,13 @@ internal fun BatteryPage(
         when (page) {
             Page.NOW -> NowPage(live, settings, { haptics.tick(); go(Page.DRAIN) }, systemBattery)
             Page.CHARGING -> ChargingPage(history, settings, { haptics.tick(); open(it) }) { haptics.tick(); go(Page.CHARGERS) }
-            Page.HEALTH -> HealthPage(history, reading ?: live.reading, settings) { go(Page.CAPACITY) }
-            Page.SESSION -> SessionPage(selected, points, settings) { go(Page.CHARGER_NAME) }
+            Page.HEALTH -> HealthPage(history, reading ?: live.reading, settings) { edit(Edit.CAPACITY) }
+            Page.SESSION -> SessionPage(selected, points, settings) { edit(Edit.CHARGER) }
             Page.CHARGERS -> ChargersPage(history)
             Page.DRAIN -> DrainPage(history, screenDrain, systemBattery)
-            Page.SETTINGS -> SettingsPage(settings, { haptics.tick(); go(it) }, export, systemBattery, setHotWarning)
+            Page.SETTINGS -> SettingsPage(settings, { haptics.tick(); go(it) }, { haptics.tick(); edit(it) }, export, systemBattery, setHotWarning, setLiveCharging)
             Page.TEMPERATURE, Page.RETENTION -> Unit
-            Page.CAPACITY -> InputPage("Capacity (mAh)", settings.designMah?.toString().orEmpty(), 6,
-                numeric = true, valid = { it.isBlank() || it.toIntOrNull()?.let { n -> n in 1..100_000 } == true }) {
-                saveCapacity(it.toIntOrNull()); back()
-            }
-            Page.NOTIFICATION -> InputPage("Battery level in percent", settings.notificationLevel?.toString().orEmpty(), 3,
-                numeric = true, valid = { it.isBlank() || it.toIntOrNull()?.let { n -> n in 1..100 } == true }, clearLabel = "Turn off") {
-                setNotification(it.toIntOrNull()); back()
-            }
-            Page.CHARGER_NAME -> InputPage("Charger or cable name", selected?.charger.orEmpty(), 80, clearLabel = "Remove name") {
-                saveCharger(it); back()
-            }
+            Page.NOTIFICATION -> AlertLevelPage(settings.notificationLevel, setNotification)
         }
     }
 }
@@ -263,16 +244,21 @@ internal fun BatteryScreen(
     settings: BatterySettings = BatterySettings(),
     selected: HistoryEntry? = null,
     points: List<Sample> = emptyList(),
+    editing: Edit? = null,
 ) {
     val inner: @Composable (Modifier) -> Unit = {
         BatteryPage(page, it, live, reading, screenDrain, history, settings, selected, points)
     }
-    if (page in topPages) Column(modifier.fillMaxSize()) {
-        inner(Modifier.weight(1f))
-        FamilyNavBar(tabs, topPages.indexOf(page), {})
-    } else inner(modifier)
+    Box(modifier.fillMaxSize()) {
+        if (page in topPages) Column(Modifier.fillMaxSize()) {
+            inner(Modifier.weight(1f))
+            FamilyNavBar(tabs, topPages.indexOf(page), {})
+        } else inner(Modifier)
+        EditDialog(editing, settings, selected?.charger, {})
+    }
 }
 
 internal val topPages = listOf(Page.NOW, Page.CHARGING, Page.HEALTH)
 
-private val tabs = listOf(NavItem("Now", "home"), NavItem("Charging", "download"), NavItem("Health", "explore"))
+// The battery itself, the charger's bolt, and a shield for its long-term wear: each says its page at a glance.
+private val tabs = listOf(NavItem("Now", "battery_full"), NavItem("Charging", "bolt"), NavItem("Health", "shield"))

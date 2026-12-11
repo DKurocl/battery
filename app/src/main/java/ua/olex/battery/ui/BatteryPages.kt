@@ -5,8 +5,6 @@ package ua.olex.battery.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,14 +22,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -44,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -52,6 +49,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
@@ -70,8 +68,6 @@ import ua.olex.battery.model.BatteryState
 import ua.olex.battery.model.Drain
 import ua.olex.battery.model.PlugType
 import ua.olex.battery.model.Sample
-import ua.olex.family.Accent
-import ua.olex.family.AccentDisc
 import ua.olex.family.EmptyState
 import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
@@ -145,7 +141,7 @@ internal fun ColumnScope.NowPage(live: Live, settings: BatterySettings, drain: (
             val number = String.format(LocalConfiguration.current.locales[0], if (current > 0) "%+.0f" else "%.0f", current / 1000.0)
             RollingNumber("$number mA", MaterialTheme.typography.displayMedium.copy(color = ink), tabular = true)
         }
-        sample?.level?.let { LevelBar(it, estimate, ink, tone.accent, Modifier.padding(top = 8.dp)) }
+        sample?.level?.let { LevelBar(it, estimate, ink, tone.accent, Modifier.padding(top = 8.dp), charging = charging) }
         if (live.currents.count { it != null } >= 2) {
             Trend(live.currents, "Current over the last 60 seconds", tone.accent, Modifier.padding(top = 8.dp))
             Text("Last 60 seconds", color = ink, style = MaterialTheme.typography.labelMedium)
@@ -175,7 +171,7 @@ internal fun ColumnScope.ChargingPage(history: History, settings: BatterySetting
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ROW_GAP_DP.dp)) {
         item {
             FamilyRow(RowPlace.Alone, "Charger check", history.chargers.firstOrNull()?.let { "Best: ${it.name}, ${unit(it.medianPeakWatts, "W")} median peak" } ?: "Rank chargers by median peak power",
-                Modifier.padding(top = 8.dp), leading = { AccentDisc(Glyph.BOLT, Accent.BATTERY) }, onClick = chargers)
+                Modifier.padding(top = 8.dp), leading = { EntryIcon(Glyph.BOLT) }, onClick = chargers)
         }
         days.forEach { (date, entries) ->
             item(key = "day-$date") { GroupTitle(dayTitle(date), Modifier.padding(top = 8.dp)) }
@@ -252,14 +248,21 @@ internal fun ColumnScope.HealthPage(history: History, reading: Reading?, setting
         EmptyState(Glyph.FAVORITE_BORDER, "Capacity estimate unavailable", "Record a charge that adds more than 30 percentage points.")
     } else {
         val percent = settings.designMah?.let { 100 * estimate.medianMah / it }
-        HeroCard {
-            Text("Estimated health", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
+        // Health means something, so its colour is fixed: green while the battery keeps 80 % or more, amber below; the wallpaper's tone
+        // only while there is no design capacity to judge by.
+        val tone = when {
+            percent == null -> StatusColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
+            percent >= 80 -> Status.good()
+            else -> Status.warn()
+        }
+        HeroCard(container = tone.paper) {
+            Text("Estimated health", style = MaterialTheme.typography.titleMedium, color = tone.ink)
             if (percent != null) {
-                RollingNumber(unit(percent, "%", 0), MaterialTheme.typography.displayMedium.copy(color = cs.onPrimaryContainer), tabular = true)
-                Text("${unit(estimate.medianMah, "mAh", 0)} of ${settings.designMah} mAh when new · ${wear(percent)}", style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer)
+                RollingNumber(unit(percent, "%", 0), MaterialTheme.typography.displayMedium.copy(color = tone.ink), tabular = true)
+                Text("${unit(estimate.medianMah, "mAh", 0)} of ${settings.designMah} mAh when new · ${wear(percent)}", style = MaterialTheme.typography.bodyLarge, color = tone.ink)
             } else {
-                RollingNumber(unit(estimate.medianMah, "mAh", 0), MaterialTheme.typography.displayMedium.copy(color = cs.onPrimaryContainer), tabular = true)
-                Text("Enter the design capacity to see health in percent", style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer)
+                RollingNumber(unit(estimate.medianMah, "mAh", 0), MaterialTheme.typography.displayMedium.copy(color = tone.ink), tabular = true)
+                Text("Set the design capacity to see health in percent", style = MaterialTheme.typography.bodyLarge, color = tone.ink)
             }
         }
         Tiles(
@@ -311,34 +314,110 @@ private fun Drain.format() =
     listOfNotNull(unit(percentPerHour, "% per hour"), averageMa?.let { unit(it, "mA") }).joinToString(" · ")
 
 @Composable
-internal fun ColumnScope.SettingsPage(settings: BatterySettings, go: (Page) -> Unit, export: () -> Unit, systemBattery: () -> Unit, setHotWarning: (Boolean) -> Unit = {}) {
+internal fun ColumnScope.SettingsPage(settings: BatterySettings, go: (Page) -> Unit, edit: (Edit) -> Unit, export: () -> Unit, systemBattery: () -> Unit,
+    setHotWarning: (Boolean) -> Unit = {}, setLiveCharging: (Boolean) -> Unit = {}) {
+    FamilyGroup("Charging", listOf(
+        { pos -> SwitchRow(pos, "Charging progress", "A Live Update with the level and the time to full while the phone charges", settings.liveCharging, onChange = setLiveCharging) },
+        { pos -> FamilyRow(pos, "Charge alert", settings.notificationLevel?.let { "When the battery reaches $it%" } ?: "Off", onClick = { go(Page.NOTIFICATION) }) },
+        { pos -> SwitchRow(pos, "Hot battery warning", "Notify once per charge when the battery gets hot", settings.hotWarning, onChange = setHotWarning) },
+        { pos -> FamilyRow(pos, "Battery settings", "Charging optimization", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = systemBattery) },
+    ))
     FamilyGroup("Display and history", listOf(
-        { pos -> FamilyRow(pos, "Design capacity", settings.designMah?.let { "$it mAh" } ?: "Set manually", onClick = { go(Page.CAPACITY) }) },
+        { pos -> FamilyRow(pos, "Design capacity", settings.designMah?.let { "$it mAh" } ?: "Not set", onClick = { edit(Edit.CAPACITY) }) },
         { pos -> FamilyRow(pos, "Temperature unit", settings.temperature.title(), onClick = { go(Page.TEMPERATURE) }) },
         { pos -> FamilyRow(pos, "Keep history", settings.retention.title(), onClick = { go(Page.RETENTION) }) },
         { pos -> FamilyRow(pos, "Export history", "CSV file", onClick = export) },
-    ))
-    FamilyGroup("Charging", listOf(
-        { pos -> FamilyRow(pos, "Charge notification", settings.notificationLevel?.let { "Notify at $it%" } ?: "Off",
-            onClick = { go(Page.NOTIFICATION) }) },
-        { pos -> SwitchRow(pos, "Hot battery warning", "Notify once per charge when the battery gets hot", settings.hotWarning, onChange = setHotWarning) },
-        { pos -> FamilyRow(pos, "Battery settings", "Charging optimization", onClick = systemBattery) },
     ), Modifier.padding(top = 8.dp))
 }
 
+/** As Battery Saver's "turn on at" page: the switch the page depends on at the top, the level rolling above its slider, 5 % steps. */
 @Composable
-internal fun ColumnScope.InputPage(
-    label: String, initial: String, limit: Int, numeric: Boolean = false, valid: (String) -> Boolean = { true },
-    clearLabel: String? = null, save: (String) -> Unit,
-) {
-    var value by rememberSaveable(initial) { mutableStateOf(initial) }
-    OutlinedTextField(value, { next -> if (next.length <= limit && (!numeric || next.all(Char::isDigit))) value = next },
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(label) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
-        isError = !valid(value))
-    Button(onClick = { save(value.trim()) }, enabled = valid(value) && (value.isNotBlank() || clearLabel == null),
-        shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 8.dp)) { Text("Save") }
-    if (clearLabel != null && initial.isNotBlank()) TextButton(onClick = { save("") }, shapes = ButtonDefaults.shapes()) { Text(clearLabel) }
+internal fun ColumnScope.AlertLevelPage(level: Int?, set: (Int?) -> Unit) {
+    val haptics = ua.olex.family.rememberHaptics()
+    var chosen by rememberSaveable(level) { androidx.compose.runtime.mutableIntStateOf(level ?: 80) }
+    ua.olex.family.MainSwitchBar("Alert at a battery level", level != null) { on -> set(if (on) chosen else null) }
+    Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.padding(top = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RollingNumber("$chosen%", MaterialTheme.typography.displayMedium.copy(
+                color = if (level != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant), tabular = true)
+            ua.olex.family.FamilySlider("Alert level", "$chosen percent", chosen.toFloat(), { value ->
+                val next = (value / 5).toInt() * 5
+                if (next != chosen) { chosen = next; haptics.tick(); if (level != null) set(next) }
+            }, range = 50f..100f, steps = 9)
+        }
+    }
+    Text("One notification when the battery reaches this level while it charges.",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+/** Typing a value, in the family's dialog over the page it belongs to: the design capacity or the charger of the open session. */
+@Composable
+internal fun EditDialog(edit: Edit?, settings: BatterySettings, charger: String?, dismiss: () -> Unit,
+    saveCapacity: (Int?) -> Unit = {}, saveCharger: (String) -> Unit = {}) {
+    if (edit == null) return
+    val form = rememberEditForm(edit, settings, charger)
+    ua.olex.family.FamilyDialog(
+        title = form.title, onDismiss = dismiss,
+        confirmButton = { form.Confirm({ if (edit == Edit.CAPACITY) saveCapacity(form.number) else saveCharger(form.value.trim()); dismiss() }) },
+        dismissButton = { form.Dismiss(dismiss, { saveCharger(""); dismiss() }) },
+    ) { form.Body() }
+}
+
+/**
+ * The dialog drawn in place, for the design gallery only: Robolectric cannot capture a dialog window that holds a text field, so the
+ * gallery shows the same form on Material's dialog surface (28 dp corners, surfaceContainerHigh, 24 dp padding).
+ */
+@Composable
+internal fun EditDialogPreview(edit: Edit, settings: BatterySettings, charger: String?) {
+    val form = rememberEditForm(edit, settings, charger)
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(horizontal = 27.dp)) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(form.title, style = MaterialTheme.typography.headlineSmall)
+            form.Body()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                form.Dismiss({}, {}); form.Confirm({})
+            }
+        }
+    }
+}
+
+@Stable
+internal class EditForm(val edit: Edit, private val initial: String) {
+    var value by mutableStateOf(initial)
+    val capacity get() = edit == Edit.CAPACITY
+    val title get() = if (capacity) "Design capacity" else "Charger or cable"
+    val number get() = value.toIntOrNull()
+    val valid get() = if (capacity) value.isBlank() || number?.let { it in 1000..20_000 } == true else value.isNotBlank()
+
+    @Composable fun Confirm(save: () -> Unit) =
+        ua.olex.family.FamilyButton("Save", save, kind = ua.olex.family.ButtonKind.TEXT, enabled = valid && value.trim() != initial)
+
+    @Composable fun Dismiss(dismiss: () -> Unit, remove: () -> Unit) =
+        if (!capacity && initial.isNotBlank()) ua.olex.family.FamilyButton("Remove", remove, kind = ua.olex.family.ButtonKind.TEXT)
+        else ua.olex.family.FamilyButton("Cancel", dismiss, kind = ua.olex.family.ButtonKind.TEXT)
+
+    @Composable fun Body() {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (capacity) "The capacity printed for this phone's battery when new, from its specifications. Health compares the estimate with it."
+                else "A name for the charger or cable of this session, such as Desk 45 W. Charger check ranks chargers by it.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(value, { next -> if (next.length <= (if (capacity) 5 else 40) && (!capacity || next.all(Char::isDigit))) value = next },
+                modifier = Modifier.fillMaxWidth(), singleLine = true, isError = value.isNotEmpty() && !valid,
+                label = { Text(if (capacity) "Capacity in mAh" else "Name") },
+                supportingText = if (capacity && value.isNotEmpty() && !valid) ({ Text("Between 1000 and 20000 mAh") }) else null,
+                keyboardOptions = KeyboardOptions(keyboardType = if (capacity) KeyboardType.Number else KeyboardType.Text,
+                    capitalization = if (capacity) androidx.compose.ui.text.input.KeyboardCapitalization.None else androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
+        }
+    }
+}
+
+@Composable
+private fun rememberEditForm(edit: Edit, settings: BatterySettings, charger: String?): EditForm {
+    val initial = if (edit == Edit.CAPACITY) settings.designMah?.toString().orEmpty() else charger.orEmpty()
+    return rememberSaveable(edit, initial, saver = androidx.compose.runtime.saveable.Saver<EditForm, String>({ it.value }, { EditForm(edit, initial).apply { value = it } })) {
+        EditForm(edit, initial)
+    }
 }
 
 /** Facts in tiles, two to a row; an odd last one takes the whole row. A tile named in [alert] turns to the error container. */
@@ -368,19 +447,25 @@ private fun Tiles(vararg facts: Pair<String, String>, alert: String? = null, rol
 }
 
 @Composable
-private fun LevelBar(level: Int, note: String?, ink: Color, fill: Color, modifier: Modifier = Modifier) {
+private fun LevelBar(level: Int, note: String?, ink: Color, fill: Color, modifier: Modifier = Modifier, charging: Boolean = false) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("$level%", style = MaterialTheme.typography.titleLarge, color = ink)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = ink)
-        }
+        // One text, so at a large font the note wraps after the level instead of squeezing beside it.
+        val large = MaterialTheme.typography.titleLarge.toSpanStyle()
+        Text(androidx.compose.ui.text.buildAnnotatedString {
+            withStyle(large) { append("$level%") }
+            if (note != null) append("  $note")
+        }, style = MaterialTheme.typography.bodyMedium, color = ink)
+        // Material 3 Expressive's own progress bars: wavy while the battery charges (as a seek bar is wavy while music plays), flat
+        // otherwise and in Battery Saver. The level moves with Material's progress spec.
         val still = LocalPowerSave.current
-        val shown by animateFloatAsState(level.coerceIn(0, 100) / 100f, if (still) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(), label = "Level")
+        val target = level.coerceIn(0, 100) / 100f
+        val moving by animateFloatAsState(target, androidx.compose.material3.ProgressIndicatorDefaults.ProgressAnimationSpec, label = "Level")
+        val shown = if (still) target else moving
         val color by animateColorAsState(fill, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "Level tone")
-        Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f))
-            .semantics { contentDescription = "Battery level $level percent" }) {
-            Box(Modifier.fillMaxWidth(shown).height(12.dp).clip(CircleShape).background(color))
-        }
+        val track = ink.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surface)
+        val bar = Modifier.fillMaxWidth().semantics { contentDescription = "Battery level $level percent" }
+        if (charging && !still) androidx.compose.material3.LinearWavyProgressIndicator({ shown }, bar, color = color, trackColor = track)
+        else androidx.compose.material3.LinearProgressIndicator({ shown }, bar.height(8.dp), color = color, trackColor = track)
     }
 }
 
@@ -426,7 +511,8 @@ private fun Trend(values: List<Double?>, label: String, line: Color, modifier: M
     // A chart opens left to right once, when it first appears; a live one never replays and Battery Saver skips it.
     val still = LocalPowerSave.current
     val wipe = remember { Animatable(if (reveal && !still) 0f else 1f) }
-    LaunchedEffect(Unit) { if (wipe.value < 1f) wipe.animateTo(1f, tween(650, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) }
+    val spec = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
+    LaunchedEffect(Unit) { if (wipe.value < 1f) wipe.animateTo(1f, spec) }
     val present = values.filterNotNull()
     val high = present.maxOrNull() ?: return
     val low = present.minOrNull() ?: return
@@ -499,8 +585,9 @@ private fun Retention.title() = when (this) {
     Retention.FOREVER -> "Forever"
 }
 
+/** "18.4 W", "4970 mAh"; a percent sign follows the number directly, as Android writes it ("99%", "3.9% per hour"). */
 private fun unit(value: Double, suffix: String, decimals: Int = 1): String =
-    String.format(Locale.getDefault(), "%.${decimals}f %s", value, suffix)
+    String.format(Locale.getDefault(), if (suffix.startsWith("%")) "%.${decimals}f%s" else "%.${decimals}f %s", value, suffix).trim()
 
 private fun duration(ms: Long): String {
     val minutes = (ms.coerceAtLeast(0) + 59_999) / 60_000

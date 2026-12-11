@@ -125,6 +125,7 @@ internal class BatteryViewModel(application: Application) : AndroidViewModel(app
     fun setTemperature(unit: TemperatureUnit) { viewModelScope.launch { app.settings.setTemperature(unit) } }
     fun setRetention(retention: Retention) { viewModelScope.launch { app.settings.setRetention(retention) } }
     fun setHotWarning(on: Boolean) { viewModelScope.launch { app.settings.setHotWarning(on) } }
+    fun setLiveCharging(on: Boolean) { viewModelScope.launch { app.settings.setLiveCharging(on) } }
     fun setNotification(level: Int?) { viewModelScope.launch { app.settings.setNotificationLevel(level) } }
     fun saveCharger(id: Long, name: String) { viewModelScope.launch { app.database.nameCharger(id, name) } }
 

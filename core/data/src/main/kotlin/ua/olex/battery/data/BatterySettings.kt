@@ -17,6 +17,8 @@ data class BatterySettings(
     val notificationLevel: Int? = null,
     val retention: Retention = Retention.FOREVER,
     val hotWarning: Boolean = false,
+    /** A Live Update while charging: level, watts and time to full in the status bar chip; off by default (SPEC 4). */
+    val liveCharging: Boolean = false,
 )
 
 private val Context.batterySettings by preferencesDataStore("battery_settings")
@@ -30,6 +32,7 @@ class SettingsStore(context: Context) {
     private val lastAlert = stringPreferencesKey("last_charge_alert")
     private val hot = androidx.datastore.preferences.core.booleanPreferencesKey("hot_warning")
     private val lastHot = longPreferencesKey("last_hot_warning_session")
+    private val live = androidx.datastore.preferences.core.booleanPreferencesKey("live_charging")
 
     val settings = store.data.map {
         BatterySettings(
@@ -38,6 +41,7 @@ class SettingsStore(context: Context) {
             notificationLevel = it[notification],
             retention = Retention.entries.firstOrNull { keep -> keep.name == it[retention] } ?: Retention.FOREVER,
             hotWarning = it[hot] ?: false,
+            liveCharging = it[live] ?: false,
         )
     }
 
@@ -54,6 +58,7 @@ class SettingsStore(context: Context) {
     suspend fun setTemperature(value: TemperatureUnit) { store.edit { it[temperature] = value.name } }
     suspend fun setRetention(value: Retention) { store.edit { it[retention] = value.name } }
     suspend fun setHotWarning(value: Boolean) { store.edit { it[hot] = value } }
+    suspend fun setLiveCharging(value: Boolean) { store.edit { it[live] = value } }
 
     /** One heat warning per charging session. */
     suspend fun claimHotWarning(sessionId: Long): Boolean {

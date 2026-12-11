@@ -140,7 +140,7 @@ jobs:
           printf '%s' "$STORE" | base64 -d > "$key"
           mkdir delivery
           apk="delivery/battery-v$GITHUB_RUN_NUMBER.apk"
-          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$apk" app-release-unsigned.apk
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --v1-signing-enabled false --out "$apk" app-release-unsigned.apk
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certificate"
           digest=$(sed -nE 's/^.*[Ss]igner.*certificate SHA-256 digest: ([[:xdigit:]]{64})[[:space:]]*$/\1/p' "$RUNNER_TEMP/certificate" | tr A-F a-f | sort -u)

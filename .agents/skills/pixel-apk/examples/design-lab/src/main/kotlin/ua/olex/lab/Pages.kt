@@ -98,7 +98,7 @@ fun HapticsLab() {
                 listOf<Pair<String, () -> Unit>>("Tick" to h::tick, "Toggle on" to { h.toggle(true) }, "Toggle off" to { h.toggle(false) }, "Threshold" to h::threshold, "Long press" to h::longPress,
                     "Confirm" to h::confirm, "Play" to h::play, "Pause" to h::pause, "Skip next" to { h.skip(true) }, "Skip back" to { h.skip(false) }, "Like" to { h.like(true) },
                     "Unlike" to { h.like(false) }, "Spin" to h::spin, "Scrub slow" to { h.scrub(0f) }, "Scrub fast" to { h.scrub(1f) }, "Edge" to h::edge)
-                    .forEach { (name, run) -> FilledTonalButton(run, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text(name) } }
+                    .forEach { (name, run) -> ua.olex.family.FamilyButton(name, run, kind = ua.olex.family.ButtonKind.TONAL) }
             }
         }
     }
@@ -182,7 +182,7 @@ private fun ListMock() {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { HeaderAction(Glyph.ARROW_BACK, "Back", {}); Text("OK Computer", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp))); HeaderAction(Glyph.SEARCH, "Search", {}) }
         Column(Modifier.androidxVerticalScroll().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Cover(1, 160.dp, 28.dp); Text("OK Computer", style = MaterialTheme.typography.headlineSmall); Text("Radiohead  -  1997  -  12 songs", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({}, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Symbol(Glyph.PLAY_ARROW, size = 20.dp, filled = true); Text("  Play") }; FilledTonalButton({}, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Symbol(Glyph.SHUFFLE, size = 20.dp); Text("  Shuffle") }; OutlinedButton({}, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Symbol(Glyph.DOWNLOAD, size = 20.dp) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({}, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Symbol(Glyph.PLAY_ARROW, size = 20.dp, filled = true); Text("  Play") }; FilledTonalButton({}, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Symbol(Glyph.SHUFFLE, size = 20.dp); Text("  Shuffle") }; OutlinedButton({}, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Symbol(Glyph.DOWNLOAD, size = 20.dp) } } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
             Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { listOf("Airbag", "Paranoid Android", "Subterranean Homesick Alien", "Exit Music", "Let Down").forEachIndexed { i, t ->
                 FamilyRow(RowPlace(i == 0, i == 4), t, "3:${10 + i * 7}  -  FLAC 16/44.1", trailing = { Symbol(Glyph.MORE_VERT, color = MaterialTheme.colorScheme.onSurfaceVariant) }, onClick = {}) } }
         }
@@ -199,9 +199,9 @@ fun VerdictPage(topics: List<Topic>, verdict: Verdict, settings: LabSettings) {
                 Text("$answered of ${topics.size} answered", style = MaterialTheme.typography.headlineSmall)
                 Text("Send me the verdict as text: every choice, the numbers you tuned and your notes. Unanswered topics are listed too, so I know what you did not mind.", style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ shareVerdict(context, verdict.report(topics, settings), false) }, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text("Send") }
-                    FilledTonalButton({ shareVerdict(context, verdict.report(topics, settings), true) }, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text("Copy") }
-                    OutlinedButton({ verdict.clear() }, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text("Reset") }
+                    ua.olex.family.FamilyButton("Send", { shareVerdict(context, verdict.report(topics, settings), false) }, kind = ua.olex.family.ButtonKind.PRIMARY)
+                    ua.olex.family.FamilyButton("Copy", { shareVerdict(context, verdict.report(topics, settings), true) }, kind = ua.olex.family.ButtonKind.TONAL)
+                    ua.olex.family.FamilyButton("Reset", { verdict.clear() }, kind = ua.olex.family.ButtonKind.OUTLINED)
                 }
             }
         }

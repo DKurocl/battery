@@ -36,14 +36,14 @@ class PartPose {
     fun reset(cx: Float = 480f, cy: Float = -480f) { px = cx; py = cy; dx = 0f; dy = 0f; rotation = 0f; sx = 1f; sy = 1f; axis = 0f }
 
     /** The 2x3 affine matrix (a b c d e f) of this pose: x' = a x + c y + e, y' = b x + d y + f. */
-    fun matrix(m: FloatArray) {
+    fun matrix(m: FloatArray, offset: Int = 0) {
         val r = rotation * (PI.toFloat() / 180f); val q = axis * (PI.toFloat() / 180f)
         val cr = cos(r); val sr = sin(r); val cq = cos(q); val sq = sin(q)
         val b11 = sx * cq * cq + sy * sq * sq; val b12 = (sx - sy) * cq * sq; val b22 = sx * sq * sq + sy * cq * cq
         val a = cr * b11 - sr * b12; val c = cr * b12 - sr * b22
         val b = sr * b11 + cr * b12; val d = sr * b12 + cr * b22
-        m[0] = a; m[1] = b; m[2] = c; m[3] = d
-        m[4] = px + dx - (a * px + c * py); m[5] = py + dy - (b * px + d * py)
+        m[offset + 0] = a; m[offset + 1] = b; m[offset + 2] = c; m[offset + 3] = d
+        m[offset + 4] = px + dx - (a * px + c * py); m[offset + 5] = py + dy - (b * px + d * py)
     }
 }
 
@@ -55,7 +55,8 @@ typealias PartFn = (part: Int, t: Float, pose: PartPose) -> Unit
  * also moves in its own way: [on] plays when it is chosen, [off] when it is let go. Poses at the
  * start and the end of a gesture are the rest pose, so a gesture can be cut and replaced mid-way.
  */
-class MorphIcon(val name: String, val contours: List<GlyphContour>, val on: PartFn, val off: PartFn, val onMs: Int = 380, val offMs: Int = 300) {
+// motion: MM-03 choice none
+class MorphIcon(val name: String, val contours: List<GlyphContour>, val on: PartFn, val off: PartFn, val onMs: Int = FamilyMotion.morphEnter, val offMs: Int = FamilyMotion.morphLeave) {
     /** Centre of each part at rest, in glyph units (y down, negative). */
     val centres: List<Pair<Float, Float>> = contours.map { c ->
         var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
@@ -64,8 +65,18 @@ class MorphIcon(val name: String, val contours: List<GlyphContour>, val on: Part
         ((minX + maxX) / 2f) to ((minY + maxY) / 2f)
     }
 
-    /** Builds the whole icon for [fill] (0 outline, 1 filled) with each part's matrix from [matrices] (6 floats per part). */
-    fun build(fill: Float, matrices: FloatArray, into: Path) {
+    private val globe = if (name == "language") ClockGlobe() else null
+
+    /** Build the displayed glyph, including projected meridians during the globe gesture. */
+    fun build(fill: Float, matrices: FloatArray, into: Path, gesturePhase: Float = 1f) {
+        if (name == "bedtime") {
+            ClockBedtime.build(into.asAndroidPath(), fill, gesturePhase)
+            return
+        }
+        if (globe != null) {
+            globe.build(into.asAndroidPath(), gesturePhase, fill)
+            return
+        }
         into.reset()
         contours.forEachIndexed { index, c ->
             val o = index * 6
@@ -90,15 +101,13 @@ class MorphIcon(val name: String, val contours: List<GlyphContour>, val on: Part
         contours.indices.forEach { i ->
             pose.reset(centres[i].first, centres[i].second)
             if (t > 0f && t < 1f) fn(i, t, pose)
-            pose.matrix(scratch); System.arraycopy(scratch, 0, out, i * 6, 6)
+            pose.matrix(out, i * 6)
         }
     }
-    private val scratch = FloatArray(6)
+
 }
 
-private fun rank(i: Int, n: Int) = if (n <= 1) 0f else i.toFloat() / (n - 1)
-
-/** Icons that move by themselves; one hand-made gesture per icon, and a family-wide fallback for the rest. */
+/** The bar's icons: outline and filled masters of each Material Symbol, and a move for the few whose object does something. */
 object MorphIcons {
     private val cache = HashMap<String, MorphIcon>()
 
@@ -113,219 +122,135 @@ object MorphIcons {
         "bolt" -> MorphGlyphData.BOLT; "shield" -> MorphGlyphData.SHIELD; "widgets" -> MorphGlyphData.WIDGETS; "map" -> MorphGlyphData.MAP
         "play_circle" -> MorphGlyphData.PLAY_CIRCLE; "bookmark" -> MorphGlyphData.BOOKMARK; "star" -> MorphGlyphData.STAR; "cloud" -> MorphGlyphData.CLOUD
         "lock" -> MorphGlyphData.LOCK; "battery_full" -> MorphGlyphData.BATTERY_FULL; "sync" -> MorphGlyphData.SYNC; "description" -> MorphGlyphData.DESCRIPTION
-        "image" -> MorphGlyphData.IMAGE
+        "image" -> MorphGlyphData.IMAGE; "radar" -> MorphGlyphData.RADAR; "emoji_objects" -> MorphGlyphData.EMOJI_OBJECTS; "school" -> MorphGlyphData.SCHOOL
+        "alarm" -> ClockMorphData.ALARM
+        "language" -> ClockMorphData.LANGUAGE
+        "hourglass_empty" -> ClockMorphData.HOURGLASS_EMPTY
+        "timer" -> ClockMorphData.TIMER
+        "bedtime" -> ClockMorphData.BEDTIME
+        "bar_chart" -> MorphGlyphData.BAR_CHART
         else -> throw IllegalArgumentException("No morph icon named $name")
     }
 
     /** Every icon that has been drawn, for tests and galleries. */
     val names = listOf("home", "search", "queue_music", "apps", "menu_book", "auto_stories", "folder", "settings", "notifications", "download", "movie", "tv", "person", "explore",
-        "library_music", "storage", "schedule", "history", "computer", "headphones", "bolt", "shield", "widgets", "map", "play_circle", "bookmark", "star", "cloud", "lock", "battery_full", "sync", "description", "image")
+        "library_music", "storage", "schedule", "history", "computer", "headphones", "bolt", "shield", "widgets", "map", "play_circle", "bookmark", "star", "cloud", "lock", "battery_full", "sync", "description", "image",
+        "radar", "emoji_objects", "school", "bar_chart", "alarm", "language", "hourglass_empty", "timer", "bedtime")
 
     private fun build(name: String): MorphIcon {
         val contours = data(name)
-        val centres = MorphIcon(name, contours, { _, _, _ -> }, { _, _, _ -> }).centres
-        val (on, off) = gestures(name, centres)
-        return MorphIcon(name, contours, on, off, onMs = durations[name] ?: 380)
+        val (on, ms) = gestures[name] ?: (NONE to 0)
+        return MorphIcon(name, contours, on, NONE, onMs = ms, offMs = FamilyMotion.instant)
     }
 
-    private fun pair(on: PartFn, off: PartFn): Pair<PartFn, PartFn> = on to off
+    /** No move: the icon only changes from outline to filled, as Contacts' older bar does. */
+    val NONE: PartFn = { _, _, _ -> }
 
-    /** Gestures with an anticipation, a main move and a settle need more time than a single pop to read. */
-    private val durations = mapOf("notifications" to 560, "schedule" to 680, "history" to 720, "bolt" to 600, "map" to 640)
+    /** Icons with a move of their own, for tests and galleries. */
+    val moving: Set<String> get() = gestures.keys
 
-    private fun gestures(name: String, c: List<Pair<Float, Float>>): Pair<PartFn, PartFn> = when (name) {
-        "home" -> pair(home(), { _, t, p -> p.px = 480f; p.py = -120f; p.dy = 16f * bump(t, 0f, 1f); p.sy = 1f - 0.05f * bump(t, 0f, 1f) })
-        "search" -> pair(search(), { _, t, p -> p.px = 380f; p.py = -580f; p.axis = 45f; p.sx = 1f + 0.12f * bump(t, 0f, 0.7f); p.sy = 1f - 0.07f * bump(t, 0f, 0.7f) })
-        "queue_music" -> pair(queue(c), { i, t, p ->
-            if (i == 0) { p.px = 700f; p.py = -170f; p.dy = -22f * bump(t, 0f, 0.7f) }
-            else { val s = (3 - i) * 0.07f; p.dx = 46f * bump(t, s, s + 0.5f) }
-        })
-        "apps" -> pair(apps(c), { i, t, p -> val dx = c[i].first - 480f; val dy = c[i].second + 480f; val k = bump(t, 0f, 0.75f)
-            p.px = c[i].first; p.py = c[i].second; p.dx = dx * 0.28f * k; p.dy = dy * 0.28f * k; p.sx = 1f - 0.18f * k; p.sy = p.sx })
-        "menu_book", "auto_stories" -> pair(book(c), { i, t, p -> p.px = 480f; p.py = -490f
-            if (i >= 4) p.dx = 50f * bump(t, 0.05f * (i - 4), 0.05f * (i - 4) + 0.6f) else if (i == 0) p.sx = 1f - 0.25f * bump(t, 0f, 0.8f) })
-        "folder" -> pair(folder(), { _, t, p -> p.px = 480f; p.py = -160f; p.sy = 1f + 0.06f * bump(t, 0f, 1f); p.sx = 1f - 0.03f * bump(t, 0f, 1f) })
-        "settings" -> pair({ _, t, p -> p.px = 480f; p.py = -480f; p.rotation = 45f * springIn(seg(t, 0f, 0.85f)); val s = 1f + 0.08f * bump(t, 0f, 0.5f); p.sx = s; p.sy = s },
-            { _, t, p -> p.px = 480f; p.py = -480f; p.rotation = -18f * bump(t, 0f, 1f) })
-        "notifications" -> pair(bell(c), { i, t, p -> p.px = 480f; p.py = -880f; p.rotation = (if (i == 2) -9f else 9f) * wobble(seg(t, if (i == 2) 0.06f else 0f, 1f), 1f) * 1.6f })
-        "download" -> pair(download(), { i, t, p -> if (i == 0) { p.dy = -34f * bump(t, 0f, 0.6f) } })
-        "movie", "tv" -> pair({ _, t, p -> p.px = 120f; p.py = -200f; p.rotation = -8f * bump(t, 0f, 0.3f) + 4f * wobble(seg(t, 0.3f, 1f), 1.2f) * 1.6f },
-            { _, t, p -> p.px = 120f; p.py = -200f; p.rotation = 3f * bump(t, 0f, 1f) })
-        "person" -> pair(person(), { i, t, p -> if (i == 0 || i == 3) p.dy = 20f * bump(t, 0f, 1f) })
-        "schedule" -> pair(clock(), { i, t, p -> p.px = 480f; p.py = -480f; if (i == 0) p.rotation = -24f * bump(t, 0f, 1f) })
-        "history" -> pair(rewind(), { _, t, p -> p.px = 480f; p.py = -480f; p.rotation = 16f * bump(t, 0f, 1f) })
-        "bolt" -> pair(strike(), { _, t, p -> p.px = 480f; p.py = -80f; p.dy = 18f * bump(t, 0f, 1f); p.sy = 1f - 0.05f * bump(t, 0f, 1f) })
-        "map" -> pair(unfold(c), { _, t, p -> p.px = 480f; p.py = -480f; p.sx = 1f - 0.1f * bump(t, 0f, 1f) })
-        "explore" -> pair({ i, t, p -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = 150f * springIn(seg(t, 0f, 0.9f)) },
-            { i, t, p -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = -40f * bump(t, 0f, 1f) })
-        else -> pair(scatter(c, 1f), scatter(c, 0.45f))
-    }
+    /*
+     * Measured on Google Clock (owner's recording, 5 Dec 2026, pixel change per frame): the icon fills at once, in the first frame, and is
+     * outlined at once when let go. Then each Clock icon seen makes one calm move of about 400 to 450 ms: the globe turns two meridians round
+     * (about 90 degrees), the hourglass turns over and fills, the stopwatch hand sweeps, a z rises over the bed. No wind up, no squash,
+     * no bounce, nothing on letting go. (Contacts' older bar keeps its icons still.) Each move here starts and ends at rest, so it can be cut short.
+     */
+    private val gestures: Map<String, Pair<PartFn, Int>> = mapOf(
+        // Five Material Symbols serve the Clock roles. Alarm and bedtime select by fill.
+        // The globe's meridians are projected by ClockGlobe; its outer circle stays fixed.
+        "language" to (NONE to FamilyMotion.globeDuration),
+        "bedtime" to (NONE to FamilyMotion.bedtimeMarkDuration),
+        "hourglass_empty" to ({ _: Int, t: Float, p: PartPose ->
+            p.px = 480f; p.py = -480f
+            p.rotation = 180f * FamilyMotion.clockProgress(t)
+        } to FamilyMotion.timerDuration),
+        "timer" to ({ i: Int, t: Float, p: PartPose ->
+            if (i == 1) {
+                p.px = 480f; p.py = -440f
+                p.rotation = 360f * FamilyMotion.stopwatchSweep.getInterpolation(t)
+            }
+        } to FamilyMotion.stopwatchDuration),
+        // The bell rings: two swings from its top that die away; the clapper swings against it.
+        "notifications" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -880f; p.rotation = (if (i == 2) -1f else 1f) * ring(seg(t, 0.08f, 1f), 12f) } to FamilyMotion.gestureNotifications),
+        // The radar sweeps once round. The rings are round, so the whole glyph turns and only the sweep, with the gaps it cuts, is seen to move.
+        "radar" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 360f * glide(t) } to FamilyMotion.gestureRadar),
+        // The bulb sways from its cap as the bell does; every part moves as one, so no seam opens.
+        "emoji_objects" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -80f; p.rotation = ring(seg(t, 0.08f, 1f), 10f) } to FamilyMotion.gestureEmojiObjects),
+        // The cap is tossed a little: it lifts tilted about its middle, lands and rocks once, staying inside the icon's box.
+        "school" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; val up = bump(t, 0.08f, 0.48f)
+            p.dy = -55f * up; p.rotation = -7f * up + ring(seg(t, 0.48f, 1f), 5f, 1f) } to FamilyMotion.gestureSchool),
+        // The bars grow one after another from the left and settle, from their foot, by a little so their round ends keep their shape.
+        "bar_chart" to ({ i: Int, t: Float, p: PartPose -> val d = 0.08f + 0.12f * (2 - i); p.px = 480f; p.py = -160f
+            p.sy = 1f + 0.14f * kotlin.math.max(0f, ring(seg(t, d, d + 0.62f), 1f, 0.5f)) } to FamilyMotion.gestureBarChart),
+        // The gear turns an eighth of a turn.
+        "settings" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 45f * glide(t) } to FamilyMotion.gestureSettings),
+        // The needle swings round once and settles north.
+        "explore" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = 360f * glide(t) } to FamilyMotion.gestureExplore),
+        // The arrows turn half a round.
+        "sync" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 180f * glide(t) } to FamilyMotion.gestureSync),
+        // The arrow drops into the tray and comes back up.
+        "download" to ({ i: Int, t: Float, p: PartPose -> if (i == 0) p.dy = 60f * kotlin.math.sin(PI.toFloat() * glide(t)) } to FamilyMotion.gestureDownload),
+    )
 
-    /** The hands draw back, then sweep a whole turn and settle past twelve; the face gives under the push and springs back. */
-    private fun clock(): PartFn = { i, t, p ->
-        p.px = 480f; p.py = -480f
-        if (i == 0) {
-            val back = anticipate.transform(seg(t, 0f, 0.16f)); val sweep = springIn(seg(t, 0.14f, 0.96f))
-            p.rotation = -32f * back * (1f - sweep) + 360f * sweep
-        } else {
-            val s = 1f - 0.09f * bump(t, 0f, 0.24f) + 0.05f * wobble(seg(t, 0.22f, 1f), 1.1f) * 1.6f
-            p.sx = s; p.sy = s
-        }
-    }
-
-    /** Rewinding: the arrow winds up a little forwards, then spins a whole turn backwards; the hands follow late and spin twice. */
-    private fun rewind(): PartFn = { i, t, p ->
-        p.px = 480f; p.py = -480f
-        val wind = anticipate.transform(seg(t, 0f, 0.15f))
-        if (i == 0) {
-            val spin = springIn(seg(t, 0.13f, 0.92f))
-            p.rotation = 18f * wind * (1f - spin) - 360f * spin
-            val s = 1f - 0.07f * bump(t, 0f, 0.3f) + 0.04f * wobble(seg(t, 0.3f, 1f), 1f) * 1.6f; p.sx = s; p.sy = s
-        } else {
-            val spin = springIn(seg(t, 0.2f, 1f))
-            p.rotation = 18f * wind * (1f - spin) - 720f * spin
-        }
-    }
-
-    /** A strike: the bolt draws itself up, leaning back, falls fast onto its point, flattens on impact and springs upright. */
-    private fun strike(): PartFn = { _, t, p ->
-        p.px = 480f; p.py = -80f
-        val k = seg(t, 0f, 0.38f)
-        val up = if (k < 0.62f) { val u = k / 0.62f; 1f - (1f - u) * (1f - u) } else { val d = (k - 0.62f) / 0.38f; 1f - d * d * d }
-        val hit = wobble(seg(t, 0.38f, 1f), 1.25f) * 1.6f
-        p.dy = -78f * up
-        p.rotation = -9f * up + 5f * hit
-        p.sy = 1f + 0.16f * up - 0.24f * hit
-        p.sx = 1f - 0.08f * up + 0.16f * hit
-    }
-
-    /** The map folds up like a paper map, middle first, then opens with the side panels a beat behind. */
-    private fun unfold(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        val side = if (c[i].first < 400f || c[i].first > 560f) 1f else 0f
-        val delay = if (i == 0) 0f else 0.05f * side
-        val close = seg(t, 0f, 0.3f).let { it * it * (3f - 2f * it) }
-        val open = springIn(seg(t, 0.28f + delay, 1f))
-        val folded = if (t < 0.28f + delay) close else 1f - open
-        p.px = 480f; p.py = -480f
-        p.sx = 1f - 0.42f * folded
-        p.sy = 1f + 0.07f * folded
-        // The side panels also tip towards the middle as the paper folds.
-        if (side > 0f) p.dy = -18f * folded
-    }
-
-    private fun home(): PartFn = { _, t, p ->
-        p.px = 480f; p.py = -120f
-        val crouch = anticipate.transform(seg(t, 0f, 0.16f)) * (1f - seg(t, 0.16f, 0.26f))
-        val air = bump(t, 0.16f, 0.58f); val land = wobble(seg(t, 0.56f, 1f), 1.2f)
-        p.dy = -70f * air; p.sy = 1f - 0.14f * crouch + 0.08f * air - 0.1f * land; p.sx = 1f + 0.08f * crouch - 0.04f * air + 0.07f * land
-    }
-
-    /** The lens is squeezed along its handle's diagonal, then springs open past its size and settles. */
-    private fun search(): PartFn = { _, t, p ->
-        p.px = 380f; p.py = -580f; p.axis = 45f
-        p.sx = 1f - 0.24f * bump(t, 0f, 0.42f) + 0.09f * wobble(seg(t, 0.4f, 1f), 1.3f) * 1.6f
-        p.sy = 1f + 0.12f * bump(t, 0f, 0.42f) - 0.04f * wobble(seg(t, 0.4f, 1f), 1.3f) * 1.6f
-    }
-
-    private fun queue(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        if (i == 0) {
-            p.px = 700f; p.py = -170f
-            val air = bump(t, 0.28f, 0.7f); p.dy = -80f * air; p.rotation = -14f * air + 8f * wobble(seg(t, 0.68f, 1f), 1f)
-            val land = wobble(seg(t, 0.68f, 1f), 1f); p.sy = 1f - 0.12f * land; p.sx = 1f + 0.08f * land
-        } else {
-            val start = (3 - i) * 0.08f; val s = springIn(seg(t, start, start + 0.55f))
-            p.px = 120f; p.py = c[i].second; p.dx = -150f * (1f - s); p.sx = 0.35f + 0.65f * s
-        }
-    }
-
-    /** Nine dots close in on the middle, merge into one block, and spread out again with a bounce. */
-    private fun apps(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        val delay = 0.04f * rank(i, c.size)
-        val close = seg(t, delay, 0.38f + delay); val closeE = close * close * (3f - 2f * close)
-        val open = springIn(seg(t, 0.4f + delay, 1f))
-        val k = if (t < 0.4f + delay) 1f - closeE else open
-        p.px = c[i].first; p.py = c[i].second
-        p.dx = (480f - c[i].first) * (1f - k); p.dy = (-480f - c[i].second) * (1f - k)
-        val grow = 1f + 1.2f * (1f - k).coerceIn(0f, 1f); p.sx = grow; p.sy = grow
-    }
-
-    /** The left page folds into the spine and a new one opens; the lines on the right slide in one by one. */
-    private fun book(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        p.px = 480f; p.py = -490f
-        when {
-            i == 0 || i == 3 -> { p.sx = 1f - 0.97f * bump(t, 0.05f, 0.5f) + 0.06f * wobble(seg(t, 0.5f, 1f), 1f) }
-            i >= 4 -> { val s = springIn(seg(t, 0.25f + 0.07f * (i - 4), 0.85f)); p.px = 560f; p.py = c[i].second; p.dx = 90f * (1f - s); p.sx = 0.25f + 0.75f * s }
-            i == 2 -> p.sy = 1f + 0.04f * bump(t, 0f, 0.6f)
-            else -> p.sx = 1f - 0.05f * bump(t, 0.1f, 0.6f)
-        }
-    }
-
-    private fun folder(): PartFn = { _, t, p ->
-        p.px = 480f; p.py = -160f
-        val press = bump(t, 0f, 0.32f); val spring = wobble(seg(t, 0.3f, 1f), 1.2f) * 1.6f
-        p.sy = 1f - 0.14f * press + 0.07f * spring; p.sx = 1f + 0.05f * press - 0.03f * spring; p.rotation = -4f * press
-    }
-
-    private fun bell(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        p.px = 480f; p.py = -880f
-        p.rotation = (if (i == 2) -1f else 1f) * 20f * wobble(seg(t, if (i == 2) 0.08f else 0f, 1f), 2.2f) * 1.6f
-    }
-
-    private fun download(): PartFn = { i, t, p ->
-        if (i == 0) { p.dy = 72f * bump(t, 0f, 0.38f) - 22f * wobble(seg(t, 0.36f, 1f), 1f) }
-        else { p.px = 480f; p.py = -160f; p.sy = 1f - 0.28f * bump(t, 0.18f, 0.55f) + 0.06f * wobble(seg(t, 0.5f, 1f), 1f) }
-    }
-
-    private fun person(): PartFn = { i, t, p ->
-        val s = springIn(seg(t, 0f, 0.7f))
-        when (i) {
-            0, 3 -> { p.dy = 60f * (1f - s); p.px = c0(i); p.py = -640f; p.sx = 0.82f + 0.18f * s; p.sy = p.sx }
-            else -> { p.dy = 80f * (1f - s) }
-        }
-    }
-    private fun c0(i: Int) = 480f
-
-    /** Fallback for icons without a hand-made gesture: every part steps out from the middle, staggered, and returns. */
-    private fun scatter(c: List<Pair<Float, Float>>, amount: Float): PartFn = { i, t, p ->
-        val d = 0.08f * rank(i, c.size)
-        val k = bump(t, d, d + 0.7f)
-        val vx = c[i].first - 480f; val vy = c[i].second + 480f
-        val len = kotlin.math.sqrt(vx * vx + vy * vy).coerceAtLeast(1f)
-        p.px = c[i].first; p.py = c[i].second
-        p.dx = vx / len * 46f * amount * k; p.dy = vy / len * 46f * amount * k
-        p.rotation = (if (i % 2 == 0) 1f else -1f) * 7f * amount * k; val s = 1f + 0.10f * amount * k; p.sx = s; p.sy = s
-    }
+    /*
+     * The pace of Clock's globe, measured per frame: still for the first 40 ms (the fill comes first), gathering speed to about 120 ms,
+     * fastest from 120 to 220 ms, then a long slow stop at about 420 ms. Material's standard curve after a short wait matches it.
+     */
+    private fun glide(t: Float) = standard.transform(seg(t, 0.09f, 1f))
+    // motion: MM-03 platform https://android.googlesource.com/platform/frameworks/support/+/bacd394bc5be186756fbef533089f6bed368a526/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/MotionTokens.kt
+    private val standard = FamilyMotion.standard
+    /** A swing that dies away by the end: [cycles] cycles, two by default. */
+    private fun ring(t: Float, amp: Float, cycles: Float = 2f): Float { val k = t.coerceIn(0f, 1f); return amp * sin(2f * PI.toFloat() * cycles * k) * (1f - k) * (1f - k) }
 }
 
 /**
- * An icon that morphs between outline and filled and plays its own gesture when it is chosen or let
- * go. Interruptible: a gesture cut short hands its current pose to the next one, which eases out of
- * it instead of jumping. Nothing animates at rest, and in Battery Saver it only changes fill, at once.
+ * An icon that changes between outline and filled at once and, if its object does something, plays one calm move when it is chosen.
+ * Interruptible: a move cut short hands its current pose on instead of jumping. Nothing animates at rest or when let go, and in Battery
+ * Saver it only changes fill.
  */
 @Composable
-fun MorphSymbol(icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = LocalContentColor.current) {
-    val still = LocalPowerSave.current
+fun MorphSymbol(icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp,
+    color: Color = LocalContentColor.current, replay: Int = 0) {
+    val still = decorationOff
     val n = icon.contours.size
     val fill = remember { Animatable(if (active) 1f else 0f) }
     val time = remember { Animatable(1f) }
     val phaseOn = remember { mutableStateOf(active) }
     val seen = remember { mutableStateOf(active) }
+    val lastReplay = remember { androidx.compose.runtime.mutableIntStateOf(replay) }
+    val destination = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     val from = remember { FloatArray(n * 6).also { identity(it) } }
     val handing = remember { mutableStateOf(false) }
-    LaunchedEffect(active, still) {
+    LaunchedEffect(active, still, replay) {
+        val repeated = lastReplay.intValue != replay
+        lastReplay.intValue = replay
+        if (active && active == seen.value && repeated && !still && icon.onMs > 0) {
+            if (time.value == destination.floatValue) {
+                time.snapTo(0f)
+                destination.floatValue = 1f
+            } else {
+                destination.floatValue = 1f - destination.floatValue
+            }
+            val remaining = kotlin.math.abs(destination.floatValue - time.value)
+            time.animateTo(destination.floatValue, FamilyMotion.repeatGesture(icon.onMs, remaining))
+            handing.value = false
+            return@LaunchedEffect
+        }
         if (active == seen.value && !still) return@LaunchedEffect
+        destination.floatValue = 1f
         if (still) { fill.snapTo(if (active) 1f else 0f); time.snapTo(1f); seen.value = active; phaseOn.value = active; return@LaunchedEffect }
         // Freeze where the running gesture is, so the next one starts from there.
         icon.evaluate(if (phaseOn.value) icon.on else icon.off, time.value, from)
         handing.value = time.value < 1f
         seen.value = active; phaseOn.value = active
         time.snapTo(0f)
-        val gesture = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext)
-        val job = gesture.launch { fill.animateTo(if (active) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 280f)) }
-        time.animateTo(1f, tween(if (active) icon.onMs else icon.offMs, easing = LinearEasing))
+        // Fill and outline change at once, as Google's bar does (measured: complete within one or two frames at 120 Hz).
+        fill.snapTo(if (active) 1f else 0f)
+        if (!active || icon.onMs <= 0) { time.snapTo(1f); handing.value = false; return@LaunchedEffect }
+        time.animateTo(1f, if (icon.name == "language") FamilyMotion.globeTurn else tween(icon.onMs, easing = LinearEasing))
         handing.value = false
-        job.join()
     }
+    LocalMotionProbe.current?.observe("symbol:" + icon.name) { mapOf("fill" to fill.value, "phase" to time.value) }
     val path = remember { Path() }
     val now = remember { FloatArray(n * 6) }
     val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
@@ -336,11 +261,12 @@ fun MorphSymbol(icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier,
             val w = seg(t, 0f, 0.2f).let { it * it * (3f - 2f * it) }
             for (i in now.indices) now[i] = from[i] + (now[i] - from[i]) * w
         }
-        icon.build(fill.value.coerceIn(0f, 1f), now, path)
+        icon.build(fill.value.coerceIn(0f, 1f), now, path, if (phaseOn.value) t else 1f)
         paint.color = color.toArgb()
         val native = drawContext.canvas.nativeCanvas
         native.save(); native.scale(this.size.minDimension / 960f, this.size.minDimension / 960f); native.translate(0f, 960f)
-        native.drawPath(path.asAndroidPath(), paint); native.restore()
+        native.drawPath(path.asAndroidPath(), paint)
+        native.restore()
     }
 }
 

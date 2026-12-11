@@ -102,18 +102,18 @@ fun controlTopics(): List<Topic> {
         Topic("button.kinds", "Buttons", "Button shapes and weights", listOf(
             Variant("Expressive: round, squares when pressed") { _ ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({}, shapes = ButtonDefaults.shapes()) { Text("Play") }; FilledTonalButton({}, shapes = ButtonDefaults.shapes()) { Text("Shuffle") }
-                    OutlinedButton({}, shapes = ButtonDefaults.shapes()) { Text("Queue") }; TextButton({}, shapes = ButtonDefaults.shapes()) { Text("More") } }
+                    Button({}, shapes = ButtonDefaults.shapes()) { Text("Play") }; FilledTonalButton({}, shapes = ButtonDefaults.shapes()) { Text("Shuffle") } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
+                    OutlinedButton({}, shapes = ButtonDefaults.shapes()) { Text("Queue") }; TextButton({}, shapes = ButtonDefaults.shapes()) { Text("More") } } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
             },
             Variant("Classic rounded rectangles") { _ ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({}, shape = RoundedCornerShape(12.dp)) { Text("Play") }; FilledTonalButton({}, shape = RoundedCornerShape(12.dp)) { Text("Shuffle") }
-                    OutlinedButton({}, shape = RoundedCornerShape(12.dp)) { Text("Queue") }; ElevatedButton({}, shape = RoundedCornerShape(12.dp)) { Text("More") } }
+                    Button({}, shape = RoundedCornerShape(12.dp)) { Text("Play") }; FilledTonalButton({}, shape = RoundedCornerShape(12.dp)) { Text("Shuffle") } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
+                    OutlinedButton({}, shape = RoundedCornerShape(12.dp)) { Text("Queue") }; ElevatedButton({}, shape = RoundedCornerShape(12.dp)) { Text("More") } } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
             },
             Variant("Icon + label", listOf(Tune("Height", 40f, 72f, 52f))) { v ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({}, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f).height(v["Height"].dp)) { Symbol(Glyph.PLAY_ARROW, size = 20.dp, filled = true); Text("  Play") }
-                    FilledTonalButton({}, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f).height(v["Height"].dp)) { Symbol(Glyph.SHUFFLE, size = 20.dp); Text("  Shuffle") } }
+                    Button({}, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f).height(v["Height"].dp)) { Symbol(Glyph.PLAY_ARROW, size = 20.dp, filled = true); Text("  Play") } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
+                    FilledTonalButton({}, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f).height(v["Height"].dp)) { Symbol(Glyph.SHUFFLE, size = 20.dp); Text("  Shuffle") } } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
             },
             Variant("Round icon buttons") { _ ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(Glyph.FAVORITE_BORDER, Glyph.SHARE, Glyph.DOWNLOAD, Glyph.MORE_VERT).forEach {
@@ -124,7 +124,7 @@ fun controlTopics(): List<Topic> {
             Variant("Large FAB") { _ -> LargeFloatingActionButton({}) { Symbol(Glyph.PLAY_ARROW, size = 36.dp, filled = true) } },
             Variant("Standard FAB") { _ -> FloatingActionButton({}) { Symbol(Glyph.ADD) } },
             Variant("Extended") { _ -> ExtendedFloatingActionButton(onClick = {}) { Symbol(Glyph.ADD); Text("  New playlist") } },
-            Variant("No FAB: a button in the header") { _ -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Playlists", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); FilledTonalButton({}, shapes = ButtonDefaults.shapes()) { Symbol(Glyph.ADD, size = 20.dp); Text(" New") } } },
+            Variant("No FAB: a button in the header") { _ -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Playlists", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); FilledTonalButton({}, shapes = ButtonDefaults.shapes()) { Symbol(Glyph.ADD, size = 20.dp); Text(" New") } } }, // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
         )),
         Topic("field", "Fields", "Search and text fields", listOf(
             Variant("Filled pill (family)") { _ ->

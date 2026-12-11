@@ -1,30 +1,41 @@
-"""Brings an app repository's :family module up to date with the skill's kit, so one fix reaches every app.
-
-    python3 scripts/sync_family.py <repo root>
-
-Overwrites <root>/family (src, tools, build.gradle.kts, docs) and <root>/docs/FAMILY-STYLE.md with the
-kit from assets/family-kit, and prints every file that changed. App code is never touched; if the kit's
-API changed, the app's compile error says where to follow.
-"""
-import filecmp
+"""Update an app from the canonical toolkit. Extra files require a migration decision."""
+import argparse
+import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
-kit = Path(__file__).resolve().parent.parent / "assets" / "family-kit"
-root = Path(sys.argv[1]).resolve()
-if not (root / "settings.gradle.kts").exists():
-    sys.exit("Not an app repository root (no settings.gradle.kts)")
-changed = []
-for src in sorted(p for p in kit.rglob("*") if p.is_file()):
-    dst = root / "family" / src.relative_to(kit)
-    if not dst.exists() or not filecmp.cmp(src, dst, shallow=False):
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-        changed.append(str(dst.relative_to(root)))
-(root / "docs").mkdir(exist_ok=True)
-rules = root / "docs" / "FAMILY-STYLE.md"
-if not rules.exists() or not filecmp.cmp(kit / "docs" / "FAMILY-STYLE.md", rules, shallow=False):
-    shutil.copy2(kit / "docs" / "FAMILY-STYLE.md", rules)
-    changed.append("docs/FAMILY-STYLE.md")
-print("\n".join(changed) if changed else "Already up to date")
+sys.dont_write_bytecode = True
+from check_family import differences
+
+
+def sync(root):
+    changes = list(differences(root))
+    extras = [path for status, path, _ in changes if status == "extra"]
+    if extras:
+        for path in extras:
+            print("extra", path.as_posix(), file=sys.stderr)
+        raise ValueError("Move app-owned files to their module or promote them into the kit before syncing.")
+    for _, path, source in changes:
+        target = root / path
+        target.parent.mkdir(exist_ok=True, parents=True)
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as file:
+            temp = Path(file.name)
+        try:
+            shutil.copy2(source, temp)
+            os.replace(temp, target)
+        finally:
+            temp.unlink(missing_ok=True)
+        print(path.as_posix())
+    if not changes:
+        print("Already up to date")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repo", type=Path)
+    try:
+        sync(parser.parse_args().repo.resolve())
+    except (OSError, ValueError) as exc:
+        sys.exit(str(exc))

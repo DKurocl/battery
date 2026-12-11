@@ -66,12 +66,15 @@ class MainActivity : ComponentActivity() {
             val context = androidx.compose.ui.platform.LocalContext.current
             val settings = remember { LabSettings(context) }
             val verdict = remember { Verdict(context) }
-            val topics = remember { round2Topics() + settingsTopics() + controlTopics() + contentTopics() + motionTopics() + typeTopics() }
+            val topics = remember { round2Topics() + loadingTopics() + settingsTopics() + controlTopics() + contentTopics() + motionTopics() + typeTopics() }
             val dark = when (settings.theme) { "Dark" -> true; "Light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * settings.fontScale)) {
                 FamilyTheme(round = settings.rond, motion = if (settings.motion == "Expressive") MotionScheme.expressive() else MotionScheme.standard(), dark = dark) {
-                    CompositionLocalProvider(LocalPowerSave provides settings.powerSave) { LabRoot(settings, verdict, topics, Modifier.splashReveal(reveal)) }
+                    CompositionLocalProvider(LocalPowerSave provides settings.powerSave) {
+                        if (intent.getBooleanExtra("theme_continuity", false)) ThemeContinuityGallery()
+                        else LabRoot(settings, verdict, topics, Modifier.splashReveal(reveal))
+                    }
                 }
             }
         }
@@ -110,7 +113,7 @@ private fun TypeSpecimenCard() {
 
 @Composable
 private fun SettingsDialog(s: LabSettings, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = { s.save(); onDismiss() }, confirmButton = { TextButton({ s.save(); onDismiss() }) { Text("Done") } }, title = { Text("Judge it in...") }, text = {
+    AlertDialog(onDismissRequest = { s.save(); onDismiss() }, confirmButton = { ua.olex.family.FamilyButton("Done", { s.save(); onDismiss() }, kind = ua.olex.family.ButtonKind.TEXT) }, title = { Text("Judge it in...") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Theme"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("System", "Light", "Dark").forEach { FamilyChip(it, s.theme == it, { s.theme = it }) } }
             Text("Font size  x${"%.2f".format(s.fontScale)}"); Slider(s.fontScale, { s.fontScale = it }, valueRange = 0.85f..2f)

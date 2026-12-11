@@ -1,9 +1,7 @@
 package ua.olex.family
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 
 /** A card tone with its text and an accent for bars and shapes drawn on it. */
 class StatusColors(val paper: Color, val ink: Color, val accent: Color, val onAccent: Color)
@@ -22,7 +20,7 @@ object Status {
     private val badLight = StatusColors(Color(0xFFF9DEDC), Color(0xFF410E0B), Color(0xFFB3261E), Color.White)
     private val badDark = StatusColors(Color(0xFF8C1D18), Color(0xFFFFDAD6), Color(0xFFFFB4AB), Color(0xFF690005))
 
-    @Composable private fun dark() = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    @Composable private fun dark() = LocalFamilyDark.current
     @Composable fun good(): StatusColors = if (dark()) goodDark else goodLight
     @Composable fun warn(): StatusColors = if (dark()) warnDark else warnLight
     @Composable fun bad(): StatusColors = if (dark()) badDark else badLight

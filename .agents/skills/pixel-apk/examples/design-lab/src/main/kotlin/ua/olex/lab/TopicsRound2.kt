@@ -32,7 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ua.olex.family.Accent
 import ua.olex.family.AccentDisc
+import ua.olex.family.ButtonKind
 import ua.olex.family.EntryIcon
+import ua.olex.family.FamilyButton
 import ua.olex.family.FamilyFab
 import ua.olex.family.FamilyNavBar
 import ua.olex.family.FamilyRow
@@ -44,6 +46,7 @@ import ua.olex.family.NavItem
 import ua.olex.family.PixelSwitch
 import ua.olex.family.RollingNumber
 import ua.olex.family.RowPlace
+import ua.olex.family.StatGrid
 import ua.olex.family.Surfaces
 import ua.olex.family.cardPress
 import ua.olex.family.fabScroll
@@ -51,6 +54,11 @@ import ua.olex.family.rememberFabState
 
 private val three = listOf(NavItem("Home", "home"), NavItem("Playlists", "queue_music"), NavItem("Search", "search"))
 private val five = listOf(NavItem("Home", "home"), NavItem("Apps", "apps"), NavItem("Books", "menu_book"), NavItem("Files", "folder"), NavItem("Settings", "settings"))
+private val alertsTabs = listOf(
+    NavItem("Now", "notifications", true), NavItem("Map", "radar", true),
+    NavItem("Power", "emoji_objects", true), NavItem("Classes", "school", true),
+    NavItem("History", "bar_chart", true),
+)
 
 @Composable
 private fun NavDemo(items: List<NavItem>, floating: Boolean) {
@@ -76,7 +84,7 @@ private fun FabDemo() {
 private fun CardPressDemo(damping: Float, stiffness: Float) {
     var down by remember { mutableStateOf(false) }
     val scale by androidx.compose.animation.core.animateFloatAsState(if (down) 0.96f else 1f,
-        if (down) androidx.compose.animation.core.spring(0.9f, 1400f) else androidx.compose.animation.core.spring(damping, stiffness), label = "press")
+        if (down) androidx.compose.animation.core.spring(0.9f, 1400f) else androidx.compose.animation.core.spring(damping, stiffness), label = "press") // family-allow: MOT-1 Design Lab compares alternate motion specifications interactively.
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { repeat(2) { i -> Cover(i, 140.dp, 16.dp, Modifier.androidxScale(scale).pointerDown { down = it }) } }
 }
 
@@ -84,11 +92,23 @@ private fun CardPressDemo(damping: Float, stiffness: Float) {
 fun round2Topics(): List<Topic> {
     val cat = "Round 2: the new parts"
     return listOf(
+        Topic("r2.instruments", cat, "Instrument controls", listOf(
+            Variant("Open the instrument and adjust the reading") { _ -> InstrumentControlsDemo() },
+            Variant("Set a reference angle") { _ -> ReferenceMarkDemo() },
+        )),
+        Topic("r2.status", cat, "Status cards and their detail page", listOf(
+            Variant("Open a status card, change its state and go back") { _ -> StatusPageDemo() },
+        )),
+        Topic("r2.button", cat, "One button for every screen, and the grid of readings", listOf(
+            Variant("FamilyButton: four weights, with and without a symbol (52 dp with one)") { _ -> ButtonsDemo() },
+            Variant("StatGrid: an even count, an odd count, one tile in alert") { _ -> StatGridDemo() },
+        )),
         Topic("r2.nav", cat, "Bottom bar: does it behave like the updated Google Play bar?", listOf(
             Variant("Full width, 3 tabs") { _ -> NavDemo(three, false) },
             Variant("Floating, 3 tabs") { _ -> NavDemo(three, true) },
             Variant("Full width, 5 tabs") { _ -> NavDemo(five, false) },
             Variant("Floating, 5 tabs") { _ -> NavDemo(five, true) },
+            Variant("Alerts: tap the selected icon again to reverse its gesture") { _ -> NavDemo(alertsTabs, false) },
         )),
         Topic("r2.top", cat, "Top bar: one component for every page", listOf(
             Variant("Root page: no back button") { _ -> FamilyTopBar("Home", null, actions = { HeaderAction(Glyph.SEARCH, "Search", {}) }, overflow = {}) },
@@ -127,11 +147,11 @@ fun round2Topics(): List<Topic> {
         )),
         Topic("r2.digits", cat, "Rolling numbers: the space between digits", listOf(
             Variant("Tight (new default)") { _ -> var n by remember { mutableIntStateOf(1280) }; Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RollingNumber("$n", MaterialTheme.typography.displaySmall, spacing = -0.02f); androidx.compose.material3.FilledTonalButton({ n += 37 }) { Text("+37") } } },
+                RollingNumber("$n", MaterialTheme.typography.displaySmall, spacing = -0.02f); ua.olex.family.FamilyButton("+37", { n += 37 }, kind = ua.olex.family.ButtonKind.TONAL) } },
             Variant("Tighter", listOf(Tune("Spacing %", -8f, 4f, -5f, "%"))) { v -> var n by remember { mutableIntStateOf(1280) }; Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RollingNumber("$n", MaterialTheme.typography.displaySmall, spacing = v["Spacing %"] / 100f); androidx.compose.material3.FilledTonalButton({ n += 37 }) { Text("+37") } } },
+                RollingNumber("$n", MaterialTheme.typography.displaySmall, spacing = v["Spacing %"] / 100f); ua.olex.family.FamilyButton("+37", { n += 37 }, kind = ua.olex.family.ButtonKind.TONAL) } },
             Variant("Old (equal-width digits)") { _ -> var n by remember { mutableIntStateOf(1280) }; Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RollingNumber("$n", MaterialTheme.typography.displaySmall, spacing = 0f, tabular = true); androidx.compose.material3.FilledTonalButton({ n += 37 }) { Text("+37") } } },
+                RollingNumber("$n", MaterialTheme.typography.displaySmall, spacing = 0f, tabular = true); ua.olex.family.FamilyButton("+37", { n += 37 }, kind = ua.olex.family.ButtonKind.TONAL) } },
         )),
         Topic("r2.shelf", cat, "How many cards of a shelf show at once?", listOf(
             Variant("2.2 cards") { _ -> ShelfDemo(2.2f) }, Variant("2.4 cards") { _ -> ShelfDemo(2.4f) }, Variant("2.7 cards") { _ -> ShelfDemo(2.7f) }, Variant("3.3 cards") { _ -> ShelfDemo(3.3f) },
@@ -148,6 +168,34 @@ fun round2Topics(): List<Topic> {
             },
         )),
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ButtonsDemo() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FamilyButton("Primary", {}, kind = ButtonKind.PRIMARY)
+            FamilyButton("Tonal", {})
+            FamilyButton("Outlined", {}, kind = ButtonKind.OUTLINED)
+            FamilyButton("Text", {}, kind = ButtonKind.TEXT)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FamilyButton("Play", {}, kind = ButtonKind.PRIMARY, glyph = Glyph.PLAY_ARROW)
+            FamilyButton("Shuffle", {}, glyph = Glyph.SHUFFLE)
+            FamilyButton("Reset", {}, kind = ButtonKind.OUTLINED, glyph = Glyph.REFRESH)
+            FamilyButton("Off", {}, enabled = false)
+        }
+    }
+}
+
+@Composable
+private fun StatGridDemo() {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        StatGrid("Average" to "42 lx", "Peak" to "380 lx", "Samples" to "1 204", "Since" to "12:04")
+        StatGrid("Voltage" to "4.21 V", "Current" to "-420 mA", "Cycles" to "212")
+        StatGrid("Temperature" to "47 \u00B0C", "Health" to "Overheating", alert = "Health")
+    }
 }
 
 @Composable
@@ -183,6 +231,52 @@ fun MorphGallery(verdict: Verdict) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StatusPageDemo() {
+    var place by remember { mutableStateOf<String?>(null) }
+    var severity by remember { mutableStateOf(0) }
+    val labels = listOf("Good", "Partial", "Attention")
+    ua.olex.family.PageHost(place, { null }, { if (it == null) 0 else 1 }, { place = null },
+        Modifier.fillMaxWidth().height(300.dp)) { shown ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val tone = when (severity) {
+                0 -> ua.olex.family.Status.good()
+                1 -> ua.olex.family.Status.warn()
+                else -> ua.olex.family.Status.bad()
+            }
+            ua.olex.family.HeroCard(container = tone.paper) {
+                Text(labels[severity], color = tone.ink)
+                ua.olex.family.StatTile("Readings", "12", rolling = true)
+            }
+            if (shown == null) FamilyRow(RowPlace.Alone, "Status details", labels[severity]) { place = "details" }
+            else {
+                ua.olex.family.ConnectedChoice(labels, severity, { severity = it })
+                FamilyRow(RowPlace.Alone, "Back", null) { place = null }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun InstrumentControlsDemo() {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var on by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    var level by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableFloatStateOf(2f) }
+    if (!open) {
+        ua.olex.family.DestinationTile("Light", "Adjust the lamp", Glyph.LIGHT_MODE, ua.olex.family.Accent.DISPLAY, { open = true })
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ua.olex.family.FamilyIconSwitch("Lamp", on, if (on) Glyph.FLASHLIGHT_ON else Glyph.FLASHLIGHT_OFF, { on = !on })
+            val reading = if (on) "${level.toInt()} of 5" else "Off"
+            ua.olex.family.FamilyReading(reading, if (on) "Lamp on" else "Lamp off", good = on)
+            ua.olex.family.FamilySlider("Brightness", reading, level, { level = it }, range = 1f..5f, steps = 3)
+            var filter by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+            ua.olex.family.ConnectedChoice(listOf("Normal", "High contrast", "Inverted"), filter, { filter = it })
+            ua.olex.family.FamilyButton("Back", { open = false })
         }
     }
 }

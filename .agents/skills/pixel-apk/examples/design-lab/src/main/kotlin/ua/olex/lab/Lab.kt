@@ -152,9 +152,9 @@ fun TopicCard(topic: Topic, verdict: Verdict) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (picked == shown) FilledTonalButton(onClick = { haptics.tick(); verdict.choose(topic.id, null) }) { Text("Chosen: ${variant.label}") }
-                else Button(onClick = { haptics.confirm(); verdict.choose(topic.id, shown) }) { Text("This one") }
-                TextButton(onClick = { noteOpen = !noteOpen }) { Text(if (noteOpen) "Hide note" else "Add note") }
+                if (picked == shown) FilledTonalButton(onClick = { haptics.tick(); verdict.choose(topic.id, null) }) { Text("Chosen: ${variant.label}") } // family-allow: MOT-5 Verdict controls retain their distinct selection and confirmation haptics.
+                else Button(onClick = { haptics.confirm(); verdict.choose(topic.id, shown) }) { Text("This one") } // family-allow: MOT-5 Verdict controls retain their distinct selection and confirmation haptics.
+                TextButton(onClick = { noteOpen = !noteOpen }) { Text(if (noteOpen) "Hide note" else "Add note") } // family-allow: MOT-5 Verdict controls retain their distinct selection and confirmation haptics.
             }
             if (noteOpen) OutlinedTextField(verdict.notes[topic.id].orEmpty(), { verdict.note(topic.id, it) }, modifier = Modifier.fillMaxWidth(),
                 label = { Text("What is wrong or what I want instead") }, minLines = 2, shape = RoundedCornerShape(20.dp))

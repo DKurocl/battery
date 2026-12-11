@@ -106,7 +106,7 @@ fun contentTopics(): List<Topic> = listOf(
     )),
     Topic("section.header", "Cards and lists", "A section header with its action", listOf(
         Variant("Title + chevron (tap = see all)") { _ -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Quick picks", Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized); Symbol(Glyph.CHEVRON_RIGHT) } },
-        Variant("Title + text button") { _ -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Quick picks", Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized); androidx.compose.material3.TextButton({}) { Text("See all") } } },
+        Variant("Title + text button") { _ -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Quick picks", Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized); androidx.compose.material3.TextButton({}) { Text("See all") } } }, // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
         Variant("Small caps over a rule") { _ -> Column { Text("QUICK PICKS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary); androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 6.dp)) } },
         Variant("Large with subtitle") { _ -> Column { Text("Mixed for you", style = MaterialTheme.typography.headlineSmall); Text("Based on what you play", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     )),
@@ -159,7 +159,7 @@ fun contentTopics(): List<Topic> = listOf(
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(shape = androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape(), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(96.dp)) { Box(contentAlignment = Alignment.Center) { Symbol(Glyph.FOLDER_OPEN, size = 40.dp, filled = true, color = MaterialTheme.colorScheme.onPrimaryContainer) } }
                 Text("No music yet", style = MaterialTheme.typography.headlineSmallEmphasized); Text("Add a folder to start listening.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                androidx.compose.material3.Button({}, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text("Choose folder") } }
+                androidx.compose.material3.Button({}, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text("Choose folder") } } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
         },
         Variant("Just text") { _ -> Text("No music yet. Add a folder to start listening.", color = MaterialTheme.colorScheme.onSurfaceVariant) },
         Variant("Loading shape while it waits") { _ -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { androidx.compose.material3.LoadingIndicator(Modifier.size(80.dp)); Text("Finding your music") } },
@@ -172,7 +172,7 @@ private fun DialogDemo(corner: Dp) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Sign out of YouTube Music?", style = MaterialTheme.typography.headlineSmall)
             Text("Home and mixes go back to everyone's. Your music stays as it is.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { androidx.compose.material3.TextButton({}) { Text("Cancel") }; androidx.compose.material3.TextButton({}) { Text("Sign out") } }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { androidx.compose.material3.TextButton({}) { Text("Cancel") }; androidx.compose.material3.TextButton({}) { Text("Sign out") } } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
         }
     }
 }

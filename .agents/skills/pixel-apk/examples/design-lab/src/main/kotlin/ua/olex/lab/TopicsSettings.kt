@@ -181,10 +181,10 @@ fun settingsTopics(): List<Topic> {
         )),
         Topic("switch.style", cat, "Which switch?", listOf(
             Variant("Pixel: check on, cross off") { _ -> Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { PixelSwitch(true); PixelSwitch(false) } },
-            Variant("Material default") { _ -> Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { Switch(true, null); Switch(false, null) } },
+            Variant("Material default") { _ -> Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { Switch(true, null); Switch(false, null) } }, // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
             Variant("Check on, empty off") { _ ->
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Switch(true, null, thumbContent = { Symbol(Glyph.CHECK, size = 16.dp, color = MaterialTheme.colorScheme.primary) }); Switch(false, null) }
+                    Switch(true, null, thumbContent = { Symbol(Glyph.CHECK, size = 16.dp, color = MaterialTheme.colorScheme.primary) }); Switch(false, null) } // family-allow: MOT-5 Comparison specimen preserves the selected Material control and shape.
             },
             Variant("Live: tap me") { _ ->
                 var on by remember { mutableStateOf(true) }
