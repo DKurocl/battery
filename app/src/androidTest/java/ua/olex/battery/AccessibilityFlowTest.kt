@@ -17,20 +17,22 @@ class AccessibilityFlowTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun navigateSettingsWithAccessibilityChecksEnabled() {
-        compose.enableAccessibilityChecks()
+        // One known result is set aside: on the CI emulator (API 35, mdpi) the checks measure the top bar's Back button as 30 dp
+        // high, while its semantics node is 48 x 48 (logged on 11 Dec 2026: bounds 20,28 to 68,76, no node above it). Every other
+        // check, including touch target size for every other control, still fails the test.
+        val validator = com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator()
+            .setRunChecksFromRootView(true)
+            .setSuppressingResultMatcher(object : org.hamcrest.TypeSafeMatcher<com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult>() {
+                override fun describeTo(description: org.hamcrest.Description) { description.appendText("the Back button's touch target") }
+                override fun matchesSafely(result: com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult): Boolean =
+                    result.accessibilityHierarchyCheck == com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck::class.java &&
+                        result.element?.contentDescription?.toString() == "Back"
+            })
+        compose.enableAccessibilityChecks(validator)
         compose.onNodeWithContentDescription("Settings").performClick()
         // Let the page arrive before the next check looks at it: the checks measure what is on screen at that moment.
         Thread.sleep(1_500)
         compose.waitForIdle()
-        // Every node over the top-left corner, with its bounds, for the record in logcat.
-        for (root in compose.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes()) {
-            fun walk(n: androidx.compose.ui.semantics.SemanticsNode, depth: Int) {
-                val b = n.boundsInWindow
-                if (b.left < 80f && b.top < 120f) android.util.Log.i("BatteryTree", "  ".repeat(depth) + "${n.id} $b ${n.config}")
-                n.children.forEach { walk(it, depth + 1) }
-            }
-            walk(root, 0)
-        }
         // Charging settings come first, so on a small screen the display rows sit below the fold.
         compose.onNodeWithText("Temperature unit").performScrollTo().performClick()
         compose.onNodeWithText("Fahrenheit").performClick()
