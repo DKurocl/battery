@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -18,9 +19,10 @@ class AccessibilityFlowTest {
     @Test fun navigateSettingsWithAccessibilityChecksEnabled() {
         compose.enableAccessibilityChecks()
         compose.onNodeWithContentDescription("Settings").performClick()
-        compose.onNodeWithText("Temperature unit").performClick()
+        // Charging settings come first, so on a small screen the display rows sit below the fold.
+        compose.onNodeWithText("Temperature unit").performScrollTo().performClick()
         compose.onNodeWithText("Fahrenheit").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("Fahrenheit").assertIsDisplayed()
+        compose.onNodeWithText("Fahrenheit").performScrollTo().assertIsDisplayed()
     }
 }
