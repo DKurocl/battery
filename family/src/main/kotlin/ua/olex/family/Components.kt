@@ -310,8 +310,8 @@ fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modi
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (onBack != null) {
             val haptics = rememberHaptics()
-            // The 40 dp disc Settings draws, inside a full 48 dp touch target: Material's IconButton reported a 30 dp high target to
-            // the accessibility checks on an API 35 emulator (Battery's AccessibilityFlowTest, 11 Dec 2026).
+            // The 40 dp disc Settings draws, inside a plain 48 dp round touch target whose size does not depend on Material's
+            // IconButton defaults.
             Box(Modifier.size(48.dp).clip(CircleShape)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Go back") { haptics.tick(); onBack() }
                 .semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
