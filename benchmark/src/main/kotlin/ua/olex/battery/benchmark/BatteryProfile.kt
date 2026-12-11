@@ -44,7 +44,7 @@ class BatteryProfile {
             pressHome()
             startActivityAndWait()
             device.clickWhenStable(By.desc("Settings"))
-            check(device.wait(Until.hasObject(By.text("Keep history")), 8_000))
+            check(device.wait(Until.hasObject(By.text("Charge alert")), 8_000))
             device.pressBack()
             device.clickWhenStable(By.text("Charging"))
             check(device.wait(Until.hasObject(By.text("Charger check")), 8_000))
