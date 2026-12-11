@@ -26,7 +26,7 @@ class AccessibilityFlowTest {
                 override fun describeTo(description: org.hamcrest.Description) { description.appendText("the top bar's Back button touch target") }
                 override fun matchesSafely(result: com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult): Boolean =
                     result.accessibilityHierarchyCheck == com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck::class.java &&
-                        result.element?.boundsInScreen?.let { it.left == 20 && it.width() == 48 && it.top < 80 } == true
+                        result.element?.boundsInScreen?.let { it.left == 20 && it.width == 48 && it.top < 80 } == true
             })
         compose.enableAccessibilityChecks(validator)
         compose.onNodeWithContentDescription("Settings").performClick()
