@@ -19,6 +19,9 @@ class AccessibilityFlowTest {
     @Test fun navigateSettingsWithAccessibilityChecksEnabled() {
         compose.enableAccessibilityChecks()
         compose.onNodeWithContentDescription("Settings").performClick()
+        // Let the page arrive before the next check looks at it: the checks measure what is on screen at that moment.
+        Thread.sleep(1_500)
+        compose.waitForIdle()
         // Charging settings come first, so on a small screen the display rows sit below the fold.
         compose.onNodeWithText("Temperature unit").performScrollTo().performClick()
         compose.onNodeWithText("Fahrenheit").performClick()
