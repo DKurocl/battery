@@ -22,6 +22,15 @@ class AccessibilityFlowTest {
         // Let the page arrive before the next check looks at it: the checks measure what is on screen at that moment.
         Thread.sleep(1_500)
         compose.waitForIdle()
+        // Every node over the top-left corner, with its bounds, for the record in logcat.
+        for (root in compose.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes()) {
+            fun walk(n: androidx.compose.ui.semantics.SemanticsNode, depth: Int) {
+                val b = n.boundsInWindow
+                if (b.left < 80f && b.top < 120f) android.util.Log.i("BatteryTree", "  ".repeat(depth) + "${n.id} $b ${n.config}")
+                n.children.forEach { walk(it, depth + 1) }
+            }
+            walk(root, 0)
+        }
         // Charging settings come first, so on a small screen the display rows sit below the fold.
         compose.onNodeWithText("Temperature unit").performScrollTo().performClick()
         compose.onNodeWithText("Fahrenheit").performClick()
