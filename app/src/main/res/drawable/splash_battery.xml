@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher battery, drawn as a vector so the splash can charge it: it pops in on the same overshoot as the
+     Alerts bell, the level rises from the foot through the faint body, and then the bolt strikes into it. The
+     shape and colours are fitted to ic_launcher_foreground, so the last frame is the app icon. About 760 ms; the
+     page takes over when it ends. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="108dp" android:height="108dp" android:viewportWidth="648" android:viewportHeight="648">
+            <group android:name="icon" android:pivotX="323.5" android:pivotY="324" android:scaleX="0.6" android:scaleY="0.6">
+                <path android:pathData="M281,221.8L281,208A20,20 0 0 1 301,188L346.5,188A20,20 0 0 1 366.5,208L366.5,221.8L375.5,221.8A39,39 0 0 1 414.5,260.8L414.5,421.5A39,39 0 0 1 375.5,460.5L271.5,460.5A39,39 0 0 1 232.5,421.5L232.5,260.8A39,39 0 0 1 271.5,221.8Z" android:fillAlpha="0.3">
+                    <aapt:attr name="android:fillColor">
+                        <gradient android:type="linear" android:startX="231.2" android:startY="204.6" android:endX="268.5" android:endY="405.2" android:startColor="#CFAFFC" android:endColor="#206EFB" />
+                    </aapt:attr>
+                </path>
+                <group android:name="level_group">
+                    <clip-path android:name="level" android:pathData="M220,461 L428,461 L428,461 L220,461 Z" />
+                <path android:pathData="M281,221.8L281,208A20,20 0 0 1 301,188L346.5,188A20,20 0 0 1 366.5,208L366.5,221.8L375.5,221.8A39,39 0 0 1 414.5,260.8L414.5,421.5A39,39 0 0 1 375.5,460.5L271.5,460.5A39,39 0 0 1 232.5,421.5L232.5,260.8A39,39 0 0 1 271.5,221.8Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient android:type="linear" android:startX="231.2" android:startY="204.6" android:endX="268.5" android:endY="405.2" android:startColor="#CFAFFC" android:endColor="#206EFB" />
+                    </aapt:attr>
+                </path>
+                <path android:pathData="M281,221.8L281,208A20,20 0 0 1 301,188L346.5,188A20,20 0 0 1 366.5,208L366.5,221.8L375.5,221.8A39,39 0 0 1 414.5,260.8L414.5,421.5A39,39 0 0 1 375.5,460.5L271.5,460.5A39,39 0 0 1 232.5,421.5L232.5,260.8A39,39 0 0 1 271.5,221.8Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient android:type="radial" android:centerX="463.8" android:centerY="287.3" android:gradientRadius="230.6" android:startColor="#E676D6FF" android:endColor="#0076D6FF" />
+                    </aapt:attr>
+                </path>
+                <path android:pathData="M281,221.8L281,208A20,20 0 0 1 301,188L346.5,188A20,20 0 0 1 366.5,208L366.5,221.8L375.5,221.8A39,39 0 0 1 414.5,260.8L414.5,421.5A39,39 0 0 1 375.5,460.5L271.5,460.5A39,39 0 0 1 232.5,421.5L232.5,260.8A39,39 0 0 1 271.5,221.8Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient android:type="radial" android:centerX="385.1" android:centerY="459.1" android:gradientRadius="119.9" android:startColor="#669496FF" android:endColor="#009496FF" />
+                    </aapt:attr>
+                </path>
+                </group>
+                <group android:name="bolt" android:pivotX="325.4" android:pivotY="341.3" android:scaleX="0" android:scaleY="0" android:rotation="-14">
+                    <path android:fillColor="@color/splash_cut" android:pathData="M305.4,413.8 C304.2,413.3 302.6,411.7 301.9,410.4 C300.8,408.2 301.3,404.9 305.7,384.2 C308.5,371.2 310.6,360.2 310.3,359.8 C310.1,359.3 302.9,359 294.4,359 C285.4,359 278,358.6 276.9,357.9 C274.1,356.5 272.8,352.6 274,349.4 C274.6,348 283.6,335.8 294.2,322.2 C329.4,277 335.9,269.1 338.4,268.4 C342.3,267.4 345.2,268.3 347.3,271.2 L349.3,273.9 L344.4,297.4 L339.4,320.9 L355.8,321.2 C371.6,321.5 372.2,321.6 374.1,323.9 C377.9,328.6 376.9,330.5 360.3,352.6 C333.8,388 314.1,412.6 311.4,413.9 C308.5,415.2 308.2,415.2 305.4,413.8 Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <target android:name="icon">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.6" android:valueTo="1" android:duration="420" android:interpolator="@interpolator/splash_pop" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.6" android:valueTo="1" android:duration="420" android:interpolator="@interpolator/splash_pop" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="level">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="pathData" android:valueType="pathType" android:valueFrom="M220,461 L428,461 L428,461 L220,461 Z"
+                android:valueTo="M220,186 L428,186 L428,461 L220,461 Z" android:startOffset="80" android:duration="400" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="bolt">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="420" android:duration="340" android:interpolator="@interpolator/splash_pop" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1" android:startOffset="420" android:duration="340" android:interpolator="@interpolator/splash_pop" />
+                <objectAnimator android:propertyName="rotation" android:valueFrom="-14" android:valueTo="0" android:startOffset="420" android:duration="340" android:interpolator="@interpolator/splash_pop" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

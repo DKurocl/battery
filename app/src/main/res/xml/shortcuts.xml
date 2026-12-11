@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on the launcher icon opens a tab straight away, as Alerts does for its Map and Schedule. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="charging" android:enabled="true" android:icon="@drawable/ic_shortcut_charging" android:shortcutShortLabel="@string/shortcut_charging">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="ua.olex.battery" android:targetClass="ua.olex.battery.MainActivity">
+            <extra android:name="tab" android:value="CHARGING" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="health" android:enabled="true" android:icon="@drawable/ic_shortcut_health" android:shortcutShortLabel="@string/shortcut_health">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="ua.olex.battery" android:targetClass="ua.olex.battery.MainActivity">
+            <extra android:name="tab" android:value="HEALTH" />
+        </intent>
+    </shortcut>
+</shortcuts>

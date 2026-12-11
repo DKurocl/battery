@@ -66,8 +66,10 @@ counter growth and shown only while it is stable (±10%).
 - A link to the system Battery usage page for per-app usage (the app cannot read it).
 
 ### Settings
-- Design capacity, temperature unit, notify at level (off by default), keep history for (3, 12 months,
-  forever), export history as CSV.
+- Built as Alerts' Settings: a top level of sections, each a row with its coloured disc that opens its
+  own page. Charging (charging progress Live Update, notify at level, off by default, hot battery
+  warning, Android's battery settings); Units and capacity (temperature unit, design capacity);
+  History (keep history for 3, 12 months or forever, export as CSV); About (version, source, storage).
 
 ## 4. System surfaces
 
@@ -93,7 +95,10 @@ Exactly the family style in [docs/FAMILY-STYLE.md](docs/FAMILY-STYLE.md): Google
 Material Symbols, segmented rows, Pixel switch, choices on their own radio page, the splash
 handoff, MotionScheme.expressive springs, no idle loops. Build every screen from the `:family` kit.
 
-Bottom navigation: Now, Charging, Health. Drain and Settings open from Now's header.
+Bottom navigation: Now, Charging, Health. Drain and Settings open from Now. Each tab icon morphs from
+outline to filled and plays its own gesture when chosen. Launcher shortcuts open Charging and Health.
+The splash charges the launcher battery and strikes its bolt (`drawable/splash_battery.xml`), then
+hands off to the page.
 
 Every state is designed: never charged since install (Health explains what it needs), unknown
 current sign, sensor returning zeros, very hot battery (shown in words and colour, never colour

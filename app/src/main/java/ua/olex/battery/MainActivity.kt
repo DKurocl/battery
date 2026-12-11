@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             FamilyTheme {
                 CompositionLocalProvider(LocalPowerSave provides rememberPowerSave()) {
-                    BatteryRoot(modifier = Modifier.splashReveal(reveal))
+                    BatteryRoot(modifier = Modifier.splashReveal(reveal), initialTab = intent.getStringExtra("tab"))
                 }
             }
         }

@@ -2,6 +2,8 @@
     <style name="BatteryTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/system_surface_dark</item>
         <item name="android:windowSplashScreenBackground">@android:color/system_surface_dark</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_battery</item>
+        <item name="android:windowSplashScreenAnimationDuration">760</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
     </style>
 </resources>

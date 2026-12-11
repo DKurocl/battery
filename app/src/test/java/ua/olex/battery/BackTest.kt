@@ -32,18 +32,24 @@ class BackTest {
     @Test fun backClosesSettingsAndItsPagesOneByOne() {
         screen.onNodeWithContentDescription("Settings").performClick()
         screen.waitForIdle()
+        screen.onNodeWithText("Units and capacity").performClick()
+        screen.waitForIdle()
         screen.onNodeWithText("Temperature unit").performClick()
         screen.waitForIdle()
         screen.onNodeWithText("Celsius").assertIsDisplayed()
         back(); screen.waitForIdle()
         screen.onNodeWithText("Temperature unit").assertIsDisplayed()
         back(); screen.waitForIdle()
+        screen.onNodeWithText("Units and capacity").assertIsDisplayed()
+        back(); screen.waitForIdle()
         screen.onNodeWithContentDescription("Settings").assertIsDisplayed()
     }
 
-    /** Frames of the Back gesture on the Temperature unit page: held at 0 to 100 %, then let go, with Settings showing under it. */
+    /** Frames of the Back gesture on the Temperature unit page: held at 0 to 100 %, then let go, with Units and capacity showing under it. */
     @Test fun filmsThePredictiveBack() {
         screen.onNodeWithContentDescription("Settings").performClick()
+        screen.waitForIdle()
+        screen.onNodeWithText("Units and capacity").performClick()
         screen.waitForIdle()
         screen.onNodeWithText("Temperature unit").performClick()
         screen.waitForIdle()

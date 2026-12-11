@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFFFF</color>
+    <!-- The bolt in the splash battery is drawn in the splash background, so it reads as the icon's cut-out. -->
+    <color name="splash_cut">@android:color/system_surface_light</color>
 </resources>

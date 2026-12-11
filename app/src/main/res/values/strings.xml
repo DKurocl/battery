@@ -2,4 +2,6 @@
     <string name="app_name">Battery</string>
     <string name="widget_description">Battery level, state, last charge rate and temperature.</string>
     <string name="widget_unknown">Not available</string>
+    <string name="shortcut_charging">Charging</string>
+    <string name="shortcut_health">Health</string>
 </resources>

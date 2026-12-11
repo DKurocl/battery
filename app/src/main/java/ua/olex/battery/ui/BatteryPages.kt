@@ -72,6 +72,8 @@ import ua.olex.family.EmptyState
 import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
+import ua.olex.family.Accent
+import ua.olex.family.AccentDisc
 import ua.olex.family.Glyph
 import ua.olex.family.GroupTitle
 import ua.olex.family.HeroCard
@@ -313,21 +315,78 @@ internal fun ColumnScope.DrainPage(history: History, split: ScreenDrain?, system
 private fun Drain.format() =
     listOfNotNull(unit(percentPerHour, "% per hour"), averageMa?.let { unit(it, "mA") }).joinToString(" · ")
 
+/** The top level of Settings, as Android's own and as Alerts: one row per section, each with its coloured disc, each opening its page. */
 @Composable
-internal fun ColumnScope.SettingsPage(settings: BatterySettings, go: (Page) -> Unit, edit: (Edit) -> Unit, export: () -> Unit, systemBattery: () -> Unit,
+internal fun ColumnScope.SettingsPage(settings: BatterySettings, go: (Page) -> Unit) {
+    val alerts = listOfNotNull(
+        "progress".takeIf { settings.liveCharging },
+        settings.notificationLevel?.let { "alert at $it%" },
+        "heat warning".takeIf { settings.hotWarning },
+    )
+    FamilyGroup("Battery", listOf(
+        { pos -> FamilyRow(pos, "Charging", if (alerts.isEmpty()) "No charging notifications" else alerts.joinToString(", ").replaceFirstChar { it.uppercase() },
+            leading = { AccentDisc(Glyph.BOLT, Accent.BATTERY) }, onClick = { go(Page.CHARGE_SETTINGS) }) },
+        { pos -> FamilyRow(pos, "Units and capacity", settings.temperature.title() + ", " + (settings.designMah?.let { "$it mAh design" } ?: "design capacity not set"),
+            leading = { AccentDisc(Glyph.THERMOSTAT, Accent.DISPLAY) }, onClick = { go(Page.UNITS) }) },
+        { pos -> FamilyRow(pos, "History", "Kept " + settings.retention.title().replaceFirstChar { it.lowercase() } + ", export as CSV",
+            leading = { AccentDisc(Glyph.HISTORY, Accent.STORAGE) }, onClick = { go(Page.HISTORY_SETTINGS) }) },
+    ))
+    FamilyGroup("App", listOf(
+        { pos -> FamilyRow(pos, "About", "Version " + appVersion(), leading = { AccentDisc(Glyph.INFO, Accent.SYSTEM) }, onClick = { go(Page.ABOUT) }) },
+    ), Modifier.padding(top = 8.dp))
+}
+
+@Composable
+internal fun ColumnScope.ChargeSettingsPage(settings: BatterySettings, go: (Page) -> Unit, systemBattery: () -> Unit,
     setHotWarning: (Boolean) -> Unit = {}, setLiveCharging: (Boolean) -> Unit = {}) {
-    FamilyGroup("Charging", listOf(
+    FamilyGroup("While charging", listOf(
         { pos -> SwitchRow(pos, "Charging progress", "A Live Update with the level and the time to full while the phone charges", settings.liveCharging, onChange = setLiveCharging) },
         { pos -> FamilyRow(pos, "Charge alert", settings.notificationLevel?.let { "When the battery reaches $it%" } ?: "Off", onClick = { go(Page.NOTIFICATION) }) },
         { pos -> SwitchRow(pos, "Hot battery warning", "Notify once per charge when the battery gets hot", settings.hotWarning, onChange = setHotWarning) },
-        { pos -> FamilyRow(pos, "Battery settings", "Charging optimization", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = systemBattery) },
     ))
-    FamilyGroup("Display and history", listOf(
-        { pos -> FamilyRow(pos, "Design capacity", settings.designMah?.let { "$it mAh" } ?: "Not set", onClick = { edit(Edit.CAPACITY) }) },
+    FamilyGroup(null, listOf { pos ->
+        FamilyRow(pos, "Battery settings", "Charging optimization in Android Settings", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = systemBattery)
+    }, Modifier.padding(top = 8.dp))
+}
+
+@Composable
+internal fun ColumnScope.UnitsPage(settings: BatterySettings, go: (Page) -> Unit, edit: (Edit) -> Unit) {
+    FamilyGroup(null, listOf(
         { pos -> FamilyRow(pos, "Temperature unit", settings.temperature.title(), onClick = { go(Page.TEMPERATURE) }) },
+        { pos -> FamilyRow(pos, "Design capacity", settings.designMah?.let { "$it mAh" } ?: "Not set", onClick = { edit(Edit.CAPACITY) }) },
+    ))
+    Text("Health compares the measured full charge with the design capacity.",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+@Composable
+internal fun ColumnScope.HistorySettingsPage(settings: BatterySettings, go: (Page) -> Unit, export: () -> Unit) {
+    FamilyGroup(null, listOf(
         { pos -> FamilyRow(pos, "Keep history", settings.retention.title(), onClick = { go(Page.RETENTION) }) },
         { pos -> FamilyRow(pos, "Export history", "CSV file", onClick = export) },
+    ))
+}
+
+@Composable
+internal fun ColumnScope.AboutPage() {
+    ua.olex.family.HeroCard {
+        Text("Battery", style = MaterialTheme.typography.headlineMedium)
+        Text("Level, charging, drain and health of this phone's battery.", style = MaterialTheme.typography.bodyLarge)
+    }
+    FamilyGroup("App information", listOf(
+        { pos -> FamilyRow(pos, "Version", appVersion()) },
+        { pos -> FamilyRow(pos, "Source", "Android's battery service: level, current, charge counter, temperature and cycle count") },
+        { pos -> FamilyRow(pos, "Storage", "Charge sessions and settings are stored on this phone only.") },
     ), Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun appVersion(): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return androidx.compose.runtime.remember(context) {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"
+    }
 }
 
 /** As Battery Saver's "turn on at" page: the switch the page depends on at the top, the level rolling above its slider, 5 % steps. */

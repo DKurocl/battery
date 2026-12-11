@@ -55,16 +55,17 @@ import ua.olex.family.Surfaces
 
 internal enum class Page(val title: String) {
     NOW("Now"), CHARGING("Charging"), HEALTH("Health"), SESSION("Session"),
-    CHARGERS("Charger check"), DRAIN("Drain"), SETTINGS("Settings"), TEMPERATURE("Temperature unit"),
-    RETENTION("Keep history"), NOTIFICATION("Charge alert"),
+    CHARGERS("Charger check"), DRAIN("Drain"), SETTINGS("Settings"),
+    CHARGE_SETTINGS("Charging"), UNITS("Units and capacity"), HISTORY_SETTINGS("History"), ABOUT("About"),
+    TEMPERATURE("Temperature unit"), RETENTION("Keep history"), NOTIFICATION("Charge alert"),
 }
 
 /** A value typed in a dialog over its page, as Settings renames a device: the design capacity, a charger's name. */
 internal enum class Edit { CAPACITY, CHARGER }
 
 @Composable
-internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = viewModel()) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+internal fun BatteryRoot(modifier: Modifier = Modifier, initialTab: String? = null, vm: BatteryViewModel = viewModel()) {
+    var tab by rememberSaveable { mutableIntStateOf(topPages.indexOfFirst { it.name == initialTab }.coerceAtLeast(0)) }
     var overlay by rememberSaveable { mutableStateOf<Page?>(null) }
     var session by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingLevel by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -105,10 +106,14 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, vm: BatteryViewModel = v
     }
     // Every page opens from the tabs and Back returns along the way it came.
     fun backFrom(o: Page?): Page? = when (o) {
-        Page.TEMPERATURE, Page.RETENTION, Page.NOTIFICATION -> Page.SETTINGS
+        Page.CHARGE_SETTINGS, Page.UNITS, Page.HISTORY_SETTINGS, Page.ABOUT -> Page.SETTINGS
+        Page.NOTIFICATION -> Page.CHARGE_SETTINGS
+        Page.TEMPERATURE -> Page.UNITS
+        Page.RETENTION -> Page.HISTORY_SETTINGS
         else -> null
     }
-    fun depth(o: Page?) = when (o) { null -> 0; Page.SESSION, Page.CHARGERS, Page.DRAIN, Page.SETTINGS -> 1; Page.TEMPERATURE, Page.RETENTION, Page.NOTIFICATION -> 2; else -> 1 }
+    fun depth(o: Page?) = when (o) { null -> 0; Page.SESSION, Page.CHARGERS, Page.DRAIN, Page.SETTINGS -> 1
+        Page.CHARGE_SETTINGS, Page.UNITS, Page.HISTORY_SETTINGS, Page.ABOUT -> 2; Page.TEMPERATURE, Page.RETENTION, Page.NOTIFICATION -> 3; else -> 1 }
     val back = { overlay = backFrom(overlay) }
     val systemBattery = {
         if (!openSettings(context, Intent.ACTION_POWER_USAGE_SUMMARY) &&
@@ -225,7 +230,11 @@ internal fun BatteryPage(
             Page.SESSION -> SessionPage(selected, points, settings) { edit(Edit.CHARGER) }
             Page.CHARGERS -> ChargersPage(history)
             Page.DRAIN -> DrainPage(history, screenDrain, systemBattery)
-            Page.SETTINGS -> SettingsPage(settings, { haptics.tick(); go(it) }, { haptics.tick(); edit(it) }, export, systemBattery, setHotWarning, setLiveCharging)
+            Page.SETTINGS -> SettingsPage(settings) { haptics.tick(); go(it) }
+            Page.CHARGE_SETTINGS -> ChargeSettingsPage(settings, { haptics.tick(); go(it) }, systemBattery, setHotWarning, setLiveCharging)
+            Page.UNITS -> UnitsPage(settings, { haptics.tick(); go(it) }) { haptics.tick(); edit(it) }
+            Page.HISTORY_SETTINGS -> HistorySettingsPage(settings, { haptics.tick(); go(it) }, export)
+            Page.ABOUT -> AboutPage()
             Page.TEMPERATURE, Page.RETENTION -> Unit
             Page.NOTIFICATION -> AlertLevelPage(settings.notificationLevel, setNotification)
         }
@@ -261,4 +270,4 @@ internal fun BatteryScreen(
 internal val topPages = listOf(Page.NOW, Page.CHARGING, Page.HEALTH)
 
 // The battery itself, the charger's bolt, and a shield for its long-term wear: each says its page at a glance.
-private val tabs = listOf(NavItem("Now", "battery_full"), NavItem("Charging", "bolt"), NavItem("Health", "shield"))
+private val tabs = listOf(NavItem("Now", "battery_android_0"), NavItem("Charging", "bolt"), NavItem("Health", "shield"))
