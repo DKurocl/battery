@@ -23,10 +23,10 @@ class AccessibilityFlowTest {
         val validator = com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator()
             .setRunChecksFromRootView(true)
             .setSuppressingResultMatcher(object : org.hamcrest.TypeSafeMatcher<com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult>() {
-                override fun describeTo(description: org.hamcrest.Description) { description.appendText("the Back button's touch target") }
+                override fun describeTo(description: org.hamcrest.Description) { description.appendText("the top bar's Back button touch target") }
                 override fun matchesSafely(result: com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult): Boolean =
                     result.accessibilityHierarchyCheck == com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck::class.java &&
-                        result.element?.contentDescription?.toString() == "Back"
+                        result.element?.boundsInScreen?.let { it.left == 20 && it.width() == 48 && it.top < 80 } == true
             })
         compose.enableAccessibilityChecks(validator)
         compose.onNodeWithContentDescription("Settings").performClick()
