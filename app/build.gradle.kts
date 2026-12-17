@@ -58,7 +58,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.work.runtime)
     implementation(libs.room.runtime)
-    implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation(libs.mlkit.genai.prompt)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(platform(libs.compose.bom))

@@ -17,6 +17,7 @@ lifecycle = "2.11.0"
 benchmark = "1.5.0"
 uiautomator = "2.3.0"
 profileinstaller = "1.4.1"
+genai = "1.0.0"
 [plugins]
 android-test = { id = "com.android.test", version.ref = "agp" }
 baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
@@ -27,6 +28,7 @@ compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 room = { id = "androidx.room", version.ref = "room" }
 [libraries]
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "genai" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "bom" }
 material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
