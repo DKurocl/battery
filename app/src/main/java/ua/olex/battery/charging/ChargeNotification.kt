@@ -13,7 +13,8 @@ import ua.olex.battery.surfaces.openBattery
 import ua.olex.battery.R
 import ua.olex.battery.data.BatterySettings
 import ua.olex.battery.model.Sample
-import ua.olex.battery.model.timeToFullMs
+import ua.olex.battery.model.timeToLevelMs
+import ua.olex.battery.model.BatteryState
 
 internal class ChargeNotification(private val context: BatteryApp) {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -26,11 +27,21 @@ internal class ChargeNotification(private val context: BatteryApp) {
         }
         val latest = samples.last()
         val watts = latest.watts?.takeIf { it >= 0 }?.let { String.format(Locale.getDefault(), "%.1f W", it) }
-        val toFull = timeToFullMs(samples, settings.designMah?.toDouble())
-        val time = toFull?.let { if (it == 0L) "Fully charged" else "Full by " + timeFormat.format(java.time.Instant.ofEpochMilli(System.currentTimeMillis() + it)) }
-        val detail = listOfNotNull(watts, time).joinToString(" · ").ifEmpty { "Not available" }
-        if (settings.liveCharging) live(latest.level, detail, toFull, settings.notificationLevel) else manager.cancel(ID)
-        val target = settings.notificationLevel ?: return
+        val target = settings.notificationLevel
+        val goal = target?.takeIf { (latest.level ?: 100) < it } ?: 100
+        val remaining = timeToLevelMs(samples, settings.designMah?.toDouble(), goal)
+        val time = remaining?.let {
+            if (it == 0L) "Fully charged" else {
+                val clock = java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)
+                    .withZone(java.time.ZoneId.systemDefault())
+                "About $goal% by ${clock.format(java.time.Instant.ofEpochMilli(latest.timeMs + it))}"
+            }
+        }
+        val detail = listOfNotNull(watts, time).joinToString(" · ").ifEmpty { "Power unavailable" }
+        if (settings.liveCharging && latest.state == BatteryState.CHARGING && latest.level != 100) {
+            live(latest.level, detail, remaining, target)
+        } else manager.cancel(ID)
+        if (target == null) return
         if (PowerSurfaces.levelReached(latest.level, target) && context.settings.claimChargeAlert(sessionId, target)) {
             manager.createNotificationChannel(NotificationChannel(ALERTS, "Charge level", NotificationManager.IMPORTANCE_DEFAULT))
             manager.notify(ALERT_ID, Notification.Builder(context, ALERTS)
@@ -45,10 +56,10 @@ internal class ChargeNotification(private val context: BatteryApp) {
 
     /**
      * The charge as a Live Update (Android 16): a progress bar of the level with the alert level marked on it, the percent in the
-     * status bar chip, watts and the full-by time in the text. Promoted only where Android 16 QPR1 offers it; a plain ongoing
+     * status bar chip, watts and the estimated time to the goal in the text. Promoted only where Android 16 QPR1 offers it; a plain ongoing
      * notification elsewhere. It exists only while the phone is plugged in.
      */
-    private fun live(level: Int?, detail: String, toFull: Long?, target: Int?) {
+    private fun live(level: Int?, detail: String, remaining: Long?, target: Int?) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Charging", NotificationManager.IMPORTANCE_LOW))
         val builder = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.battery_mono)
@@ -63,8 +74,10 @@ internal class ChargeNotification(private val context: BatteryApp) {
                 .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100)))
             if (target != null && target in 1..99) style.setProgressPoints(listOf(Notification.ProgressStyle.Point(target)))
             builder.setStyle(style)
-            builder.setShortCriticalText(if (toFull != null && toFull > 0 && toFull < 3_600_000) "${(toFull + 59_999) / 60_000}m" else "$level%")
-            if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setRequestPromotedOngoing(true)
+            builder.setShortCriticalText(if (remaining != null && remaining > 0 && remaining < 3_600_000) "${(remaining + 59_999) / 60_000}m" else "$level%")
+            if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1 && manager.canPostPromotedNotifications()) {
+                builder.setRequestPromotedOngoing(true)
+            }
         } else if (level != null) {
             builder.setProgress(100, level, false)
         }
@@ -104,6 +117,5 @@ internal class ChargeNotification(private val context: BatteryApp) {
         private const val HEAT = "battery-heat"
         private const val HEAT_ID = 3
         private const val HOT_C = 42.0
-        private val timeFormat = java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).withZone(java.time.ZoneId.systemDefault())
     }
 }

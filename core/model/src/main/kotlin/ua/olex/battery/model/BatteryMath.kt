@@ -170,13 +170,46 @@ private fun stableRate(samples: List<Sample>, state: BatteryState): Double? {
     return mean.takeIf { mean > 0 && rates.all { abs(it - mean) <= mean * 0.10 } }
 }
 
-fun timeToFullMs(samples: List<Sample>, capacityMah: Double?): Long? {
+fun timeToFullMs(samples: List<Sample>, capacityMah: Double?): Long? =
+    timeToLevelMs(samples, capacityMah, 100)
+
+/** The target is an app alert. It cannot tell us whether Android will pause at 80%. */
+fun timeToLevelMs(samples: List<Sample>, capacityMah: Double?, target: Int): Long? {
+    if (target !in 1..100) return null
     val latest = samples.lastOrNull() ?: return null
     val level = latest.level?.takeIf { it in 0..100 } ?: return null
-    if (level == 100 && latest.state in listOf(BatteryState.CHARGING, BatteryState.FULL)) return 0
+    if (latest.state != BatteryState.CHARGING && latest.state != BatteryState.FULL) return null
+    if (level >= target) return 0
     val capacity = capacityMah?.takeIf { it.isFinite() && it > 0 } ?: return null
     val rate = stableRate(samples, BatteryState.CHARGING) ?: return null
-    return (capacity * 1000 * (100 - level) / 100 / rate).roundToLong()
+    return (capacity * 1000 * (target - level) / 100 / rate).roundToLong()
+}
+
+/** Use timestamps instead of array indices so a missed sample does not compress the time axis. */
+fun nearestReading(times: List<Long>, fraction: Float): Int? {
+    if (times.isEmpty() || !fraction.isFinite()) return null
+    val target = times.first() + ((times.last() - times.first()) * fraction.coerceIn(0f, 1f).toDouble()).roundToLong()
+    val index = times.binarySearch(target)
+    if (index >= 0) return index
+    val next = -index - 1
+    return if (target - times[next - 1] <= times[next] - target) next - 1 else next
+}
+
+/** Each range represents a measured run. Never fill a gap or interpolate an unknown sensor value. */
+fun measuredRuns(times: List<Long>, values: List<Double?>, maxGapMs: Long): List<IntRange> {
+    require(times.size == values.size && maxGapMs > 0)
+    val runs = mutableListOf<IntRange>()
+    var first = -1
+    for (i in values.indices) {
+        val valid = values[i]?.isFinite() == true
+        if (first >= 0 && (!valid || times[i] - times[i - 1] !in 1..maxGapMs)) {
+            runs += first until i
+            first = -1
+        }
+        if (valid && first < 0) first = i
+    }
+    if (first >= 0) runs += first..values.lastIndex
+    return runs
 }
 
 fun timeLeftMs(samples: List<Sample>): Long? {

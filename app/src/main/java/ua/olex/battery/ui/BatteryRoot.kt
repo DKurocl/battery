@@ -35,7 +35,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.flow.map
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import ua.olex.family.InstrumentSurfaces
+import ua.olex.family.Load
+import ua.olex.family.LoadHost
+import ua.olex.battery.NotificationAccess
+import ua.olex.battery.openNotificationSettings
 import ua.olex.battery.charging.ScreenDrain
 import ua.olex.battery.data.BatterySettings
 import ua.olex.battery.data.Reading
@@ -74,14 +84,15 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, initialTab: String? = nu
     var editing by rememberSaveable { mutableStateOf<Edit?>(null) }
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    val history by vm.history.collectAsStateWithLifecycle()
+    val tabStates = rememberSaveableStateHolder()
+    // Predictive Back can reveal the last frame while Now's sampler is stopped.
+    // Never use this snapshot as a current reading after a return or process restart.
+    var nowPreview by remember { mutableStateOf(Live()) }
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val live by vm.live.collectAsStateWithLifecycle()
     val screenDrain by vm.screenDrain.collectAsStateWithLifecycle()
     val reading by vm.reading.collectAsStateWithLifecycle()
     val message by vm.feedback.collectAsStateWithLifecycle()
-    val points by remember(session) { vm.samples(session).map { rows -> rows.map { it.toSample() } } }
-        .collectAsStateWithLifecycle(emptyList())
+    var chargerDraft by rememberSaveable { mutableStateOf<String?>(null) }
     val messages = remember { Messages() }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> uri?.let(vm::export) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -124,41 +135,66 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, initialTab: String? = nu
     Box(modifier.fillMaxSize()) {
         PageHost(overlay, ::backFrom, ::depth, back) { place ->
             val screen: @Composable (Page) -> Unit = { target ->
-                BatteryPage(
-                    page = target, live = live, reading = reading, history = history, settings = settings, screenDrain = screenDrain,
-                    selected = history.entries.firstOrNull { it.row.id == session }, points = points,
-                    go = { overlay = it }, back = back, edit = { editing = it },
-                    open = { session = it; overlay = Page.SESSION },
-                    chooseTemperature = vm::setTemperature,
-                    chooseRetention = vm::setRetention,
-                    setNotification = { level ->
-                        if (level != null && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            pendingLevel = level
-                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else vm.setNotification(level)
-                    },
-                    export = { export.launch("battery-history.csv") },
-                    systemBattery = systemBattery,
-                    setHotWarning = { on ->
-                        if (on && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            pendingHot = true
-                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else vm.setHotWarning(on)
-                    },
-                    setLiveCharging = { on ->
-                        if (on && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            pendingLive = true
-                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else vm.setLiveCharging(on)
-                    },
-                )
+                val render: @Composable (History) -> Unit = { history ->
+                    val live = when {
+                        target != Page.NOW -> Live()
+                        shown != Page.NOW -> nowPreview
+                        else -> vm.live.collectAsStateWithLifecycle().value
+                    }
+                    val id = session
+                    val selected = if (target == Page.SESSION) history.entries.firstOrNull { it.row.id == id } else null
+                    val points = if (target == Page.SESSION && id != null) androidx.compose.runtime.key(id) {
+                        remember(id) { vm.samples(id) }.collectAsStateWithLifecycle(null).value
+                    } else null
+                    BatteryPage(
+                        page = target, live = live, reading = reading, history = history, settings = settings, screenDrain = screenDrain,
+                        selected = selected, points = points.orEmpty(),
+                        go = {
+                            if (target == Page.NOW) nowPreview = live
+                            overlay = it
+                        },
+                        back = back, edit = { chargerDraft = selected?.charger; editing = it },
+                        open = { session = it; overlay = Page.SESSION },
+                        chooseTemperature = vm::setTemperature,
+                        chooseRetention = vm::setRetention,
+                        setNotification = { level ->
+                            if (level != null && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                pendingLevel = level
+                                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else vm.setNotification(level)
+                        },
+                        export = { export.launch("battery-history.csv") },
+                        systemBattery = systemBattery,
+                        openNotifications = { access ->
+                            if (!context.openNotificationSettings(access)) vm.feedback.value = "Notification settings are unavailable"
+                        },
+                        setHotWarning = { on ->
+                            if (on && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                pendingHot = true
+                                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else vm.setHotWarning(on)
+                        },
+                        setLiveCharging = { on ->
+                            if (on && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                pendingLive = true
+                                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else vm.setLiveCharging(on)
+                        },
+                    )
+                }
+                if (target in historyPages) {
+                    val data by vm.history.collectAsStateWithLifecycle()
+                    LoadHost(data, messages, Modifier.fillMaxSize(),
+                        skeleton = { PageScaffold(target.title, if (target in topPages) null else back) { ReadingSkeleton() } },
+                        empty = { render(History()) }, content = render)
+                } else render(History())
             }
             if (place != null) screen(place)
             else CompositionLocalProvider(LocalPageEnter provides PageEnter.NONE) {
                 // One bar under every tab, outside the pages. As in Clock, a tab's content changes at once (a cut) and the motion is the
                 // bar's: the ink, the pill and the icon's own gesture (FAMILY-STYLE 5, "Destination changes").
                 Column(Modifier.fillMaxSize()) {
-                    androidx.compose.runtime.key(tab) {
+                    tabStates.SaveableStateProvider(tab) {
                         Box(Modifier.weight(1f).background(Surfaces.page).consumeWindowInsets(WindowInsets.navigationBars)) { screen(topPages[tab]) }
                     }
                     FamilyNavBar(tabs, tab, { tab = it })
@@ -166,7 +202,7 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, initialTab: String? = nu
             }
         }
         MessageHost(messages, if (overlay == null) 64.dp + 8.dp else 8.dp, Modifier.fillMaxSize().navigationBarsPadding())
-        EditDialog(editing, settings, history.entries.firstOrNull { it.row.id == session }?.charger, { editing = null },
+        EditDialog(editing, settings, chargerDraft, { editing = null },
             saveCapacity = vm::setCapacity, saveCharger = { name -> session?.let { vm.saveCharger(it, name) } })
     }
 }
@@ -176,6 +212,17 @@ private fun openSettings(context: Context, action: String): Boolean = try {
     true
 } catch (_: ActivityNotFoundException) {
     false
+} catch (_: SecurityException) {
+    false
+}
+
+@Composable
+private fun ReadingSkeleton() {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (height in listOf(180, 84, 84)) {
+            Spacer(Modifier.fillMaxWidth().height(height.dp).background(Surfaces.card, RoundedCornerShape(28.dp)))
+        }
+    }
 }
 
 /** One page of the app, without the bottom bar (the host draws that), so the page and the page under it in Predictive Back are the same code. */
@@ -201,6 +248,7 @@ internal fun BatteryPage(
     systemBattery: () -> Unit = {},
     setHotWarning: (Boolean) -> Unit = {},
     setLiveCharging: (Boolean) -> Unit = {},
+    openNotifications: (NotificationAccess) -> Unit = {},
 ) {
     val haptics = ua.olex.family.rememberHaptics()
     if (page == Page.TEMPERATURE || page == Page.RETENTION) {
@@ -214,31 +262,34 @@ internal fun BatteryPage(
         return
     }
     val top = page in topPages
-    PageScaffold(
-        title = page.title,
-        onBack = if (top) null else back,
-        modifier = modifier,
-        scroll = page != Page.CHARGING,
-        actions = {
-            if (page == Page.NOW) HeaderAction(Glyph.SETTINGS, "Settings", { go(Page.SETTINGS) })
-        },
-    ) {
-        when (page) {
-            Page.NOW -> NowPage(live, settings, { haptics.tick(); go(Page.DRAIN) }, systemBattery)
-            Page.CHARGING -> ChargingPage(history, settings, { haptics.tick(); open(it) }) { haptics.tick(); go(Page.CHARGERS) }
-            Page.HEALTH -> HealthPage(history, reading ?: live.reading, settings) { edit(Edit.CAPACITY) }
-            Page.SESSION -> SessionPage(selected, points, settings) { edit(Edit.CHARGER) }
-            Page.CHARGERS -> ChargersPage(history)
-            Page.DRAIN -> DrainPage(history, screenDrain, systemBattery)
-            Page.SETTINGS -> SettingsPage(settings) { haptics.tick(); go(it) }
-            Page.CHARGE_SETTINGS -> ChargeSettingsPage(settings, { haptics.tick(); go(it) }, systemBattery, setHotWarning, setLiveCharging)
-            Page.UNITS -> UnitsPage(settings, { haptics.tick(); go(it) }) { haptics.tick(); edit(it) }
-            Page.HISTORY_SETTINGS -> HistorySettingsPage(settings, { haptics.tick(); go(it) }, export)
-            Page.ABOUT -> AboutPage()
-            Page.TEMPERATURE, Page.RETENTION -> Unit
-            Page.NOTIFICATION -> AlertLevelPage(settings.notificationLevel, setNotification)
+    val body: @Composable () -> Unit = {
+        PageScaffold(
+            title = page.title,
+            onBack = if (top) null else back,
+            modifier = modifier,
+            scroll = page != Page.CHARGING && page != Page.DRAIN,
+            actions = {
+                if (page == Page.NOW) HeaderAction(Glyph.SETTINGS, "Settings", { go(Page.SETTINGS) })
+            },
+        ) {
+            when (page) {
+                Page.NOW -> if (live.reading == null) ReadingSkeleton() else NowPage(live, settings, { haptics.tick(); go(Page.DRAIN) }, systemBattery)
+                Page.CHARGING -> ChargingPage(history, settings, { haptics.tick(); open(it) }) { haptics.tick(); go(Page.CHARGERS) }
+                Page.HEALTH -> HealthPage(history, reading ?: live.reading, settings) { edit(Edit.CAPACITY) }
+                Page.SESSION -> SessionPage(selected, points, settings) { edit(Edit.CHARGER) }
+                Page.CHARGERS -> ChargersPage(history)
+                Page.DRAIN -> DrainPage(history, screenDrain, systemBattery)
+                Page.SETTINGS -> SettingsPage(settings) { haptics.tick(); go(it) }
+                Page.CHARGE_SETTINGS -> ChargeSettingsPage(settings, { haptics.tick(); go(it) }, systemBattery, setHotWarning, setLiveCharging, openNotifications)
+                Page.UNITS -> UnitsPage(settings, { haptics.tick(); go(it) }) { haptics.tick(); edit(it) }
+                Page.HISTORY_SETTINGS -> HistorySettingsPage(settings, { haptics.tick(); go(it) }, export)
+                Page.ABOUT -> AboutPage()
+                Page.TEMPERATURE, Page.RETENTION -> Unit
+                Page.NOTIFICATION -> AlertLevelPage(settings.notificationLevel, setNotification)
+            }
         }
     }
+    if (page == Page.NOW || page in historyPages) InstrumentSurfaces(content = body) else body()
 }
 
 /** A page for the design gallery and tests: the page, and under a tab page the bar the host draws in the app. */
@@ -267,6 +318,7 @@ internal fun BatteryScreen(
     }
 }
 
+private val historyPages = setOf(Page.CHARGING, Page.SESSION, Page.CHARGERS, Page.HEALTH, Page.DRAIN)
 internal val topPages = listOf(Page.NOW, Page.CHARGING, Page.HEALTH)
 
 // The battery itself, the charger's bolt, and a shield for its long-term wear: each says its page at a glance.

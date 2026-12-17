@@ -31,8 +31,11 @@ class ShortcutTest {
             screen.waitForIdle()
             // Settings sits only in the Now tab's top bar.
             screen.onAllNodesWithContentDescription("Settings").assertCountEquals(0)
-            screen.onNode(androidx.compose.ui.test.hasText("Estimated health").or(androidx.compose.ui.test.hasText("Capacity estimate unavailable"))
-                .or(androidx.compose.ui.test.hasText("Set the design capacity to see health in percent"))).assertExists()
+            val content = androidx.compose.ui.test.hasText("Estimated health")
+                .or(androidx.compose.ui.test.hasText("Learning your battery"))
+                .or(androidx.compose.ui.test.hasText("Estimated full capacity"))
+            screen.waitUntil(timeoutMillis = 5000) { screen.onAllNodes(content).fetchSemanticsNodes().isNotEmpty() }
+            screen.onNode(content).assertExists()
         }
     }
 

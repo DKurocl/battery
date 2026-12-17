@@ -2,53 +2,54 @@
 
 package ua.olex.battery.ui
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -58,6 +59,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.launch
+import ua.olex.battery.androidBuildLabel
+import ua.olex.battery.notificationAccess
+import ua.olex.battery.NotificationAccess
 import ua.olex.battery.charging.ScreenDrain
 import ua.olex.battery.data.BatterySettings
 import ua.olex.battery.data.Health
@@ -68,12 +73,16 @@ import ua.olex.battery.model.BatteryState
 import ua.olex.battery.model.Drain
 import ua.olex.battery.model.PlugType
 import ua.olex.battery.model.Sample
+import ua.olex.battery.model.measuredRuns
+import ua.olex.battery.model.nearestReading
+import ua.olex.family.Accent
+import ua.olex.family.AccentDisc
+import ua.olex.family.ConnectedChoice
 import ua.olex.family.EmptyState
 import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
-import ua.olex.family.Accent
-import ua.olex.family.AccentDisc
+import ua.olex.family.FamilyTrend
 import ua.olex.family.Glyph
 import ua.olex.family.GroupTitle
 import ua.olex.family.HeroCard
@@ -81,11 +90,12 @@ import ua.olex.family.LocalPowerSave
 import ua.olex.family.ROW_GAP_DP
 import ua.olex.family.RollingNumber
 import ua.olex.family.RowPlace
-import ua.olex.family.StatTile
-import ua.olex.family.SwitchRow
+import ua.olex.family.StatGrid
 import ua.olex.family.Status
 import ua.olex.family.StatusColors
 import ua.olex.family.Surfaces
+import ua.olex.family.SwitchRow
+import ua.olex.family.Symbol
 import ua.olex.family.UiTokens
 
 private const val UNAVAILABLE = "Not available"
@@ -96,101 +106,264 @@ private const val RAPID_W = 15.0
 
 @Composable
 internal fun ColumnScope.NowPage(live: Live, settings: BatterySettings, drain: () -> Unit, systemBattery: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val reading = live.reading
-    val sample = reading?.sample
-    val current = sample?.currentUa
-    val rate = sample?.watts?.let { abs(it) }
-    val state = when (sample?.state) {
-        // As Android words it: the speed is part of the state.
+    val reading = live.reading ?: return
+    val sample = reading.sample
+    val current = sample.currentUa
+    val rate = sample.watts?.let { abs(it) }
+    val charging = sample.state == BatteryState.CHARGING
+    val hot = (sample.temperatureC ?: 0.0) >= 40.0 || reading.health == Health.OVERHEAT
+    val low = !charging && (sample.level ?: 100) <= 15
+    val saver = LocalPowerSave.current
+    val state = when (sample.state) {
         BatteryState.CHARGING -> when {
-            rate == null -> "Charging"
+            rate == null || rate == 0.0 -> "Charging"
             rate >= RAPID_W -> "Charging rapidly"
             rate < SLOW_W -> "Charging slowly"
             else -> "Charging"
         }
         BatteryState.DISCHARGING -> "Discharging"
         BatteryState.FULL -> "Fully charged"
-        BatteryState.IDLE -> "Not charging"
-        else -> "Battery status unavailable"
+        BatteryState.IDLE -> if (sample.plug == PlugType.NONE) "Not charging" else "Charging paused"
+        BatteryState.UNKNOWN -> "Status unavailable"
     }
-    val estimate = live.fullInMs?.let { if (it == 0L) "Fully charged" else "Full by ${time(System.currentTimeMillis() + it)} · ${duration(it)}" }
-        ?: live.emptyInMs?.let { "${duration(it)} remaining" }
-    val temperature = sample?.temperatureC
-    val hot = (temperature ?: 0.0) >= 40.0 || reading?.health == Health.OVERHEAT
-    val charging = sample?.state == BatteryState.CHARGING
-    val low = !charging && (sample?.level ?: 100) <= 15
-    val saver = ua.olex.family.LocalPowerSave.current
-    // A little feedback when the charger is connected or removed while the page is open.
+    val estimate = when {
+        live.targetInMs != null && live.targetInMs > 0 -> "About ${duration(live.targetInMs)} to ${live.chargeTarget}%"
+        live.emptyInMs != null -> "About ${duration(live.emptyInMs)} left"
+        charging && settings.notificationLevel != null && (sample.level ?: 0) < settings.notificationLevel!! ->
+            "Alert at ${settings.notificationLevel}%"
+        else -> null
+    }
+    val warning = when {
+        hot -> "Battery is hot"
+        low -> "Low battery"
+        saver && !charging -> "Battery Saver is on"
+        else -> null
+    }
     val haptics = ua.olex.family.rememberHaptics()
-    var seen by remember { androidx.compose.runtime.mutableStateOf(charging) }
-    LaunchedEffect(charging) { if (charging != seen) { if (charging) haptics.confirm() else haptics.tick(); seen = charging } }
-    // As Android shows the battery: green while charging, red when hot or nearly empty, amber in Battery Saver, otherwise the wallpaper's tone.
+    var seen by remember { mutableStateOf(charging) }
+    LaunchedEffect(charging) {
+        if (charging != seen) {
+            if (charging) haptics.confirm() else haptics.tick()
+            seen = charging
+        }
+    }
     val tone = when {
         hot || low -> Status.bad()
         charging -> Status.good()
         saver -> Status.warn()
-        else -> StatusColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
+        else -> normalTone()
+    }
+    val glyph = when {
+        hot -> Glyph.THERMOSTAT
+        low -> Glyph.WARNING
+        charging -> Glyph.BOLT
+        saver -> Glyph.SPA
+        else -> Glyph.BATTERY_FULL
     }
     HeroCard(container = tone.paper) {
-        val ink = tone.ink
-        val watts = sample?.watts?.let { unit(abs(it), "W") }
-        Text(listOfNotNull(state, watts).joinToString(" · "), color = ink, style = MaterialTheme.typography.titleMedium)
-        if (current == null) {
-            Text(UNAVAILABLE, style = MaterialTheme.typography.headlineMedium, color = ink)
-            sample?.rawCurrentUa?.let { if (it != 0) Text("Current direction unavailable", color = ink, style = MaterialTheme.typography.bodyMedium) }
-        } else {
-            val number = String.format(LocalConfiguration.current.locales[0], if (current > 0) "%+.0f" else "%.0f", current / 1000.0)
-            RollingNumber("$number mA", MaterialTheme.typography.displayMedium.copy(color = ink), tabular = true)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                val caption = listOfNotNull(state, rate?.let { unit(it, "W") }).joinToString(" · ")
+                Text(warning ?: caption, color = tone.ink, style = MaterialTheme.typography.titleMedium)
+                if (warning != null) Text(caption, color = tone.ink, style = MaterialTheme.typography.bodyMedium)
+                if (current != null) {
+                    val number = String.format(LocalConfiguration.current.locales[0], if (current >= 500) "%+.0f" else "%.0f",
+                        if (abs(current) < 500) 0.0 else current / 1000.0)
+                    MainValue(number, "mA", tone.ink)
+                } else {
+                    Text(UNAVAILABLE, style = MaterialTheme.typography.headlineSmall, color = tone.ink)
+                    if (sample.rawCurrentUa != null) Text("Current direction unknown", color = tone.ink, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Badge(glyph, tone)
         }
-        sample?.level?.let { LevelBar(it, estimate, ink, tone.accent, Modifier.padding(top = 8.dp), charging = charging) }
-        if (live.currents.count { it != null } >= 2) {
-            Trend(live.currents, "Current over the last 60 seconds", tone.accent, Modifier.padding(top = 8.dp))
-            Text("Last 60 seconds", color = ink, style = MaterialTheme.typography.labelMedium)
-        }
+        val level = sample.level
+        if (level != null) LevelBar(level, estimate, tone)
+        else Text("Level unavailable", style = MaterialTheme.typography.bodyMedium, color = tone.ink)
     }
-    Tiles(
-        (if (hot) "Very hot" else "Temperature") to temperature.text(settings.temperature),
-        "Voltage" to (sample?.voltageMv?.let { unit(it / 1000.0, "V", 2) } ?: UNAVAILABLE),
-        "Power source" to (plug(sample?.plug) ?: UNAVAILABLE),
-        "Health" to (health(reading?.health) ?: UNAVAILABLE),
-        "Cycle count" to (reading?.cycleCount?.toString() ?: UNAVAILABLE),
-        alert = if (hot) "Very hot" else null, rolling = true,
+    LiveGraph(live.currents)
+    StatGrid(
+        (if (hot) "High temperature" else "Temperature") to sample.temperatureC.text(settings.temperature),
+        "Voltage" to (sample.voltageMv?.let { unit(it / 1000.0, "V", 2) } ?: UNAVAILABLE),
+        "Power source" to (plug(sample.plug) ?: UNAVAILABLE),
+        "Average current" to (reading.averageCurrentUa?.let { unit(it / 1000.0, "mA", 0) } ?: UNAVAILABLE),
+        "Android status" to (health(reading.health) ?: UNAVAILABLE),
+        "Cycle count" to (reading.cycleCount?.toString() ?: UNAVAILABLE),
+        alert = if (hot) "High temperature" else null, rolling = true,
     )
     FamilyGroup(null, listOf(
-        { pos -> FamilyRow(pos, "Drain between charges", "How fast the battery empties", leading = { EntryIcon(Glyph.TIMER) }, onClick = drain) },
-        { pos -> FamilyRow(pos, "Battery settings", "Charging optimization", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = systemBattery) },
-    ), Modifier.padding(top = 8.dp))
+        { pos -> FamilyRow(pos, "Drain between charges", "Average loss per hour", leading = { EntryIcon(Glyph.TIMER) }, onClick = drain) },
+        { pos -> FamilyRow(pos, "Battery settings", "Charging optimization and usage", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = systemBattery) },
+    ))
+}
+
+@Composable
+private fun normalTone(): StatusColors {
+    val scheme = MaterialTheme.colorScheme
+    return StatusColors(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary, scheme.onPrimary)
+}
+
+@Composable
+private fun Badge(glyph: Glyph, tone: StatusColors) {
+    Box(Modifier.size(64.dp).background(tone.accent, MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
+        Symbol(glyph, size = 32.dp, color = tone.onAccent, filled = true)
+    }
+}
+
+@Composable
+private fun MainValue(number: String, suffix: String, ink: Color) {
+    val type = MaterialTheme.typography
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val unitStyle = if (suffix == "%") type.displaySmall else type.titleLarge
+        val space = measurer.measure(suffix, unitStyle).size.width + with(LocalDensity.current) { 10.dp.roundToPx() }
+        val style = listOf(type.displayLarge, type.displayMedium, type.displaySmall, type.headlineMedium).firstOrNull {
+            measurer.measure(number, it.copy(fontFeatureSettings = "tnum"), softWrap = false).size.width + space <= constraints.maxWidth
+        }
+        val label = if (suffix == "%") "$number%" else "$number $suffix"
+        val spoken = Modifier.clearAndSetSemantics { contentDescription = label }
+        if (style == null) Text(label, modifier = spoken, style = type.headlineSmall, color = ink)
+        else Row(spoken, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RollingNumber(number, style, color = ink, tabular = true)
+            Text(suffix, style = unitStyle, color = ink, modifier = Modifier.padding(bottom = if (style == type.displayLarge) 9.dp else 5.dp))
+        }
+    }
+}
+
+@Composable
+private fun LevelBar(level: Int, note: String?, tone: StatusColors) {
+    val value = level.coerceIn(0, 100) / 100f
+    val spoken = "Battery level $level percent"
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(androidx.compose.ui.text.buildAnnotatedString {
+            withStyle(MaterialTheme.typography.titleLarge.toSpanStyle()) { append("$level%") }
+            if (note != null) append("   $note")
+        }, style = MaterialTheme.typography.bodyLarge, color = tone.ink)
+        LinearProgressIndicator(
+            progress = { value },
+            modifier = Modifier.fillMaxWidth().height(10.dp).clearAndSetSemantics { contentDescription = spoken },
+            color = tone.accent,
+            trackColor = tone.ink.copy(alpha = .14f).compositeOver(tone.paper),
+        )
+    }
+}
+
+@Composable
+private fun LiveGraph(currents: List<Double?>) {
+    val values = remember(currents) { currents.takeLast(60) }
+    val times = remember(values.size) { List(values.size) { it * 1000L } }
+    val runs = remember(values) { measuredRuns(times, values, 1000L) }
+    val valid = values.filterNotNull()
+    val title = when {
+        valid.isEmpty() -> "Current"
+        values.size >= 60 -> "Last minute"
+        values.size > 1 -> "Last ${values.size} s"
+        else -> "Live current"
+    }
+    val range = when {
+        valid.isEmpty() -> "No current readings"
+        valid.min() == valid.max() -> unit(valid.first(), "mA", 0)
+        else -> "${unit(valid.min(), "", 0)} to ${unit(valid.max(), "mA", 0)}"
+    }
+    Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(title, Modifier.padding(end = 12.dp), style = MaterialTheme.typography.titleMedium)
+                Text(range, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (valid.isNotEmpty()) {
+                FamilyTrend(times, values, runs, "Current, $title, $range", Modifier.height(90.dp), minRange = 100.0)
+            }
+        }
+    }
 }
 
 @Composable
 internal fun ColumnScope.ChargingPage(history: History, settings: BatterySettings, open: (Long) -> Unit, chargers: () -> Unit) {
     if (history.entries.isEmpty()) {
-        EmptyState(Glyph.BATTERY_CHARGING_FULL, "No charging sessions", "Connect a charger and Battery records the charge.")
+        EmptyState(Glyph.BATTERY_CHARGING_FULL, "No charges yet", "Connect a charger to start recording. Sessions stay on this phone.",
+            Modifier.verticalScroll(rememberScrollState()))
         return
     }
-    val days = history.entries.groupBy { day(it.row.startedAt) }.entries.toList()
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ROW_GAP_DP.dp)) {
-        item {
-            FamilyRow(RowPlace.Alone, "Charger check", history.chargers.firstOrNull()?.let { "Best: ${it.name}, ${unit(it.medianPeakWatts, "W")} median peak" } ?: "Rank chargers by median peak power",
-                Modifier.padding(top = 8.dp), leading = { EntryIcon(Glyph.BOLT) }, onClick = chargers)
-        }
-        days.forEach { (date, entries) ->
-            item(key = "day-$date") { GroupTitle(dayTitle(date), Modifier.padding(top = 8.dp)) }
-            entries.forEachIndexed { index, entry ->
-                item(key = entry.row.id) {
-                    val row = entry.row
-                    val summary = listOfNotNull(
-                        time(row.startedAt), row.endedAt?.let { duration(it - row.startedAt) } ?: "Charging",
-                        entry.stats?.peakWatts?.let { "${unit(it, "W")} peak" },
-                    ).joinToString(" · ")
-                    FamilyRow(RowPlace(index == 0, index == entries.lastIndex), entry.charger ?: plug(row.plug) ?: "Charge", summary,
-                        leading = { LevelChange(row.startLevel, row.endLevel) }, onClick = { open(row.id) })
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    val wireless = history.entries.any { it.row.plug == PlugType.WIRELESS }
+    val wired = history.entries.any { it.row.plug.isWired() }
+    val mode = if (wireless && wired) filter else 0
+    val entries = remember(history.entries, mode) {
+        history.entries.filter { when (mode) {
+            1 -> it.row.plug.isWired()
+            2 -> it.row.plug == PlugType.WIRELESS
+            else -> true
+        } }
+    }
+    val days = remember(entries) { entries.groupBy { day(it.row.startedAt) } }
+    val top = history.chargers.firstOrNull()
+    val recent = entries.first()
+    val peak = recent.stats?.peakWatts
+    val ongoing = recent.row.endedAt == null
+    val end = recent.row.endLevel ?: recent.stats?.lastLevel
+    val peakTemp = recent.stats?.peakTemperatureC
+    val tone = if (peakTemp != null && peakTemp >= 40.0) Status.warn() else normalTone()
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(ROW_GAP_DP.dp)) {
+        item(key = "overview") {
+            HeroCard(Modifier.padding(bottom = 6.dp), container = tone.paper) {
+                Text(if (ongoing) "In progress" else "Last charge", style = MaterialTheme.typography.titleMedium, color = tone.ink)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        LevelPair(recent.row.startLevel, end, tone.ink)
+                    }
+                    Badge(if (recent.row.plug == PlugType.WIRELESS) Glyph.BATTERY_CHARGING_FULL else Glyph.BOLT, tone)
                 }
+                Text(listOfNotNull(
+                    recent.row.endedAt?.let { duration(it - recent.row.startedAt) },
+                    peak?.let { "${unit(it, "W")} peak" },
+                    peakTemp?.let { if (it >= 40.0) "High temperature · ${it.text(settings.temperature)}" else "${it.text(settings.temperature)} max" },
+                ).joinToString(" · ").ifBlank { "Waiting for readings" }, style = MaterialTheme.typography.bodyLarge, color = tone.ink)
             }
         }
-        item { androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp)) }
+        item(key = "check") {
+            FamilyRow(RowPlace.Alone, "Charger check",
+                top?.let { "${it.name} · ${unit(it.medianPeakWatts, "W")} median peak" } ?: "Compare named chargers and cables",
+                leading = { EntryIcon(Glyph.SPEED) }, onClick = chargers)
+        }
+        if (wireless && wired) item(key = "filter") {
+            ConnectedChoice(listOf("All", "Wired", "Wireless"), mode, {
+                filter = it
+                scope.launch { list.scrollToItem(0) }
+            }, Modifier.fillMaxWidth().padding(top = 12.dp))
+        }
+        days.forEach { (date, charges) ->
+            item(key = "day-$date") { GroupTitle(dayTitle(date)) }
+            itemsIndexed(charges, key = { _, entry -> entry.row.id }) { index, entry ->
+                val row = entry.row
+                val summary = listOfNotNull(
+                    time(row.startedAt), row.endedAt?.let { duration(it - row.startedAt) } ?: "In progress",
+                    entry.stats?.peakWatts?.let { "${unit(it, "W")} peak" },
+                ).joinToString(" · ")
+                FamilyRow(RowPlace(index == 0, index == charges.lastIndex), entry.charger ?: plug(row.plug) ?: "Charge", summary,
+                    leading = { LevelChange(row.startLevel, row.endLevel ?: entry.stats?.lastLevel) }, onClick = { open(row.id) })
+            }
+        }
     }
+}
+
+private fun PlugType.isWired() = this == PlugType.AC || this == PlugType.USB
+
+@Composable
+private fun LevelPair(from: Int?, to: Int?, color: Color) {
+    val type = MaterialTheme.typography
+    val label = when {
+        from != null && to != null -> "$from% → $to%"
+        from != null -> "From $from%"
+        to != null -> "$to%"
+        else -> UNAVAILABLE
+    }
+    val style = if (LocalDensity.current.fontScale > 1.25f || label.length > 10) type.headlineMedium else type.displaySmall
+    Text(label, color = color, style = style, modifier = Modifier.clearAndSetSemantics {
+        contentDescription = label.replace("→", "to")
+    })
 }
 
 @Composable
@@ -200,120 +373,213 @@ internal fun ColumnScope.SessionPage(entry: HistoryEntry?, points: List<Sample>,
         return
     }
     val row = entry.row
-    val cs = MaterialTheme.colorScheme
-    val good = Status.good()
-    HeroCard(container = good.paper) {
-        Text(listOfNotNull(date(row.startedAt), row.endedAt?.let { duration(it - row.startedAt) }).joinToString(" · "),
-            style = MaterialTheme.typography.titleMedium, color = good.ink)
-        Text("${level(row.startLevel)} to ${level(row.endLevel)}", style = MaterialTheme.typography.displayMedium, color = good.ink)
-        Text(listOfNotNull(entry.charger, plug(row.plug)).distinct().joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = good.ink)
-    }
     val peak = entry.stats?.peakTemperatureC
     val hot = (peak ?: 0.0) >= 40.0
-    Tiles(
+    val tone = if (hot) Status.warn() else normalTone()
+    HeroCard(container = tone.paper) {
+        Text(listOfNotNull(date(row.startedAt), row.endedAt?.let { duration(it - row.startedAt) } ?: "In progress").joinToString(" · "),
+            style = MaterialTheme.typography.titleMedium, color = tone.ink)
+        LevelPair(row.startLevel, row.endLevel ?: entry.stats?.lastLevel ?: points.lastOrNull()?.level, tone.ink)
+        Text(listOfNotNull(entry.charger, plug(row.plug), "High temperature".takeIf { hot }).distinct().joinToString(" · ").ifEmpty { "Power source unknown" },
+            style = MaterialTheme.typography.bodyLarge, color = tone.ink)
+    }
+    if (points.isNotEmpty()) SessionChart(row.id, points, settings.temperature)
+    StatGrid(
         "Energy" to (entry.stats?.energyWh?.let { unit(it, "Wh") } ?: UNAVAILABLE),
         "Peak power" to (entry.stats?.peakWatts?.let { unit(it, "W") } ?: UNAVAILABLE),
         "Average power" to (entry.stats?.average()?.let { unit(it, "W") } ?: UNAVAILABLE),
-        (if (hot) "Very hot peak" else "Peak temperature") to peak.text(settings.temperature),
-        alert = if (hot) "Very hot peak" else null,
+        "Peak temperature" to peak.text(settings.temperature),
+        alert = if (hot) "Peak temperature" else null,
     )
-    val times = points.firstOrNull()?.timeMs?.let(::time) to points.lastOrNull()?.timeMs?.let(::time)
-    Plot("Power", points.map { it.watts }, times, "W")
-    Plot("Battery level", points.map { it.level?.toDouble() }, times, "%", 0)
-    Plot("Temperature", points.map { it.temperatureC }, times, if (settings.temperature == TemperatureUnit.CELSIUS) "°C" else "°F",
-        convert = { if (settings.temperature == TemperatureUnit.CELSIUS) it else it * 1.8 + 32 })
-    FamilyGroup(null, listOf { pos ->
-        FamilyRow(pos, "Charger or cable", entry.charger ?: "Add a name", onClick = name)
-    }, Modifier.padding(top = 8.dp))
+    FamilyRow(RowPlace.Alone, "Charger or cable", entry.charger ?: "Add a name to compare chargers",
+        leading = { EntryIcon(Glyph.EDIT) }, onClick = name)
+    Note("Power is measured at the battery. It can differ from the wattage printed on a charger.")
+}
+
+private enum class Metric(val label: String) { POWER("Power"), LEVEL("Level"), TEMP("Temp") }
+
+@Composable
+private fun SessionChart(id: Long, points: List<Sample>, temperature: TemperatureUnit) {
+    var metric by rememberSaveable(id) { mutableStateOf(Metric.POWER) }
+    var pinnedTime by rememberSaveable(id) { mutableStateOf<Long?>(null) }
+    val times = remember(points) { points.map { it.timeMs } }
+    val values = remember(points, metric, temperature) {
+        points.map {
+            when (metric) {
+                Metric.POWER -> it.watts?.takeIf { w -> w >= 0 }
+                Metric.LEVEL -> it.level?.toDouble()
+                Metric.TEMP -> it.temperatureC?.let { c -> if (temperature == TemperatureUnit.CELSIUS) c else c * 1.8 + 32 }
+            }
+        }
+    }
+    val runs = remember(times, values) { measuredRuns(times, values, 60_000) }
+    val chosen = pinnedTime?.let { times.binarySearch(it).takeIf { i -> i >= 0 } } ?: times.lastIndex
+    val suffix = when (metric) {
+        Metric.POWER -> "W"
+        Metric.LEVEL -> "%"
+        Metric.TEMP -> if (temperature == TemperatureUnit.CELSIUS) "°C" else "°F"
+    }
+    val measured = values[chosen]?.let { unit(it, suffix, if (metric == Metric.LEVEL) 0 else 1) } ?: UNAVAILABLE
+    val stamp = timeWithSeconds(times[chosen])
+    fun select(index: Int): Boolean {
+        if (index !in times.indices || index == chosen) return false
+        pinnedTime = times[index].takeUnless { index == times.lastIndex }
+        return true
+    }
+    ConnectedChoice(Metric.entries.map { it.label }, metric.ordinal, { metric = Metric.entries[it] }, Modifier.fillMaxWidth())
+    Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (runs.isEmpty()) {
+                Text("${if (metric == Metric.TEMP) "Temperature" else metric.label} unavailable", style = MaterialTheme.typography.titleMedium)
+                Text("Android didn’t report this measurement.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
+            } else {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(measured, style = MaterialTheme.typography.headlineSmall)
+                    Text(stamp, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                FamilyTrend(times, values, runs, "${metric.label}, $measured at $stamp", Modifier.height(130.dp),
+                    selected = chosen, minRange = if (metric == Metric.TEMP) 2.0 else 1.0,
+                    onInspect = { fraction -> nearestReading(times, fraction)?.let(::select) },
+                    onStep = { delta -> select(chosen + delta) })
+                if (times.size > 1) {
+                    Axis(time(times.first()), time(times.last()))
+                    Text(if (runs.size > 1) "Gaps indicate missing readings" else "Touch the chart to inspect a reading",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Axis(start: String, end: String) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(start, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(end, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 }
 
 @Composable
 internal fun ColumnScope.ChargersPage(history: History) {
     val ranks = history.chargers
     if (ranks.isEmpty()) {
-        EmptyState(Glyph.BOLT, "No named chargers", "Open a charging session and give its charger or cable a name.")
+        EmptyState(Glyph.BOLT, "No chargers to compare", "Name a completed session with a power reading to add it here.")
         return
     }
-    FamilyGroup("Ranked by median peak power", ranks.mapIndexed { index, rank ->
+    val top = ranks.first()
+    HeroCard {
+        Text("Highest median peak", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)
+        MainValue(unit(top.medianPeakWatts, ""), "W", MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(top.name, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
+    }
+    FamilyGroup("Median peak power", ranks.mapIndexed { index, rank ->
         { pos: RowPlace ->
-            FamilyRow(pos, rank.name, "${unit(rank.medianPeakWatts, "W")} median peak · ${rank.sessions} ${if (rank.sessions == 1) "session" else "sessions"}",
+            FamilyRow(pos, rank.name, "${unit(rank.medianPeakWatts, "W")} · ${countSessions(rank.sessions)}",
                 leading = { Rank(index + 1) })
         }
     })
+    Note("Only completed charges with a power reading count. Compare sessions at similar battery levels and temperatures.")
 }
+
+private fun countSessions(value: Int) = "$value ${if (value == 1) "session" else "sessions"}"
 
 @Composable
 internal fun ColumnScope.HealthPage(history: History, reading: Reading?, settings: BatterySettings, capacity: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
     val estimate = history.capacity
     if (estimate == null) {
-        EmptyState(Glyph.FAVORITE_BORDER, "Capacity estimate unavailable", "Record a charge that adds more than 30 percentage points.")
+        EmptyState(Glyph.FAVORITE_BORDER, "Learning your battery",
+            "Finish a charge that adds over 30 percentage points, for example from 30% to 70%.")
     } else {
-        val percent = settings.designMah?.let { 100 * estimate.medianMah / it }
-        // Health means something, so its colour is fixed: green while the battery keeps 80 % or more, amber below; the wallpaper's tone
-        // only while there is no design capacity to judge by.
-        val tone = when {
-            percent == null -> StatusColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
-            percent >= 80 -> Status.good()
-            else -> Status.warn()
-        }
+        val percent = settings.designMah?.takeIf { it > 0 }?.let { 100 * estimate.medianMah / it }
+        val tone = if (percent != null && percent < 80.0) Status.warn() else normalTone()
         HeroCard(container = tone.paper) {
-            Text("Estimated health", style = MaterialTheme.typography.titleMedium, color = tone.ink)
-            if (percent != null) {
-                RollingNumber(unit(percent, "%", 0), MaterialTheme.typography.displayMedium.copy(color = tone.ink), tabular = true)
-                Text("${unit(estimate.medianMah, "mAh", 0)} of ${settings.designMah} mAh when new · ${wear(percent)}", style = MaterialTheme.typography.bodyLarge, color = tone.ink)
-            } else {
-                RollingNumber(unit(estimate.medianMah, "mAh", 0), MaterialTheme.typography.displayMedium.copy(color = tone.ink), tabular = true)
-                Text("Set the design capacity to see health in percent", style = MaterialTheme.typography.bodyLarge, color = tone.ink)
+            Text(if (percent == null) "Estimated full capacity" else "Estimated health", style = MaterialTheme.typography.titleMedium, color = tone.ink)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    MainValue(unit(percent ?: estimate.medianMah, "", 0), if (percent == null) "mAh" else "%", tone.ink)
+                }
+                Badge(Glyph.SHIELD, tone)
+            }
+            val note = when {
+                percent == null -> "Set design capacity to see a percentage"
+                percent < 80.0 -> "Below 80% of design capacity"
+                else -> "${unit(estimate.medianMah, "mAh", 0)} of ${settings.designMah} mAh"
+            }
+            Text(note, style = MaterialTheme.typography.bodyLarge, color = tone.ink)
+            Text("Based on ${countSessions(estimate.sessions)}", style = MaterialTheme.typography.bodyMedium, color = tone.ink)
+        }
+        val trend = history.capacityTimeline
+        val dates = history.capacityTimes
+        if (trend.size > 1 && dates.size == trend.size) {
+            val range = "${unit(estimate.minMah, "", 0)} to ${unit(estimate.maxMah, "mAh", 0)}"
+            Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Capacity trend", style = MaterialTheme.typography.titleMedium)
+                    Text(range, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FamilyTrend(dates, trend, listOf(trend.indices), "Estimated capacity, $range", minRange = 250.0)
+                    Axis(shortDate(dates.first()), shortDate(dates.last()))
+                }
             }
         }
-        Tiles(
-            "Spread (mAh)" to "${unit(estimate.minMah, "", 0).trim()} to ${unit(estimate.maxMah, "", 0).trim()}",
-            "Cycle count" to (reading?.cycleCount?.toString() ?: UNAVAILABLE),
-        )
-        Plot("Capacity trend", history.capacityTimeline, null, "mAh", 0)
     }
-    Tiles(
-        "Status" to (health(reading?.health) ?: UNAVAILABLE),
-        "Charged above 90%" to "${history.sessionsAbove90} ${if (history.sessionsAbove90 == 1) "time" else "times"}",
-        "Hotter than 40 °C" to "${history.hotSessions} ${if (history.hotSessions == 1) "time" else "times"}",
-    )
-    FamilyGroup(null, listOf { pos ->
-        FamilyRow(pos, "Design capacity", settings.designMah?.let { "$it mAh" } ?: "Set manually", onClick = capacity)
-    }, Modifier.padding(top = 8.dp))
-    Text("Android does not give apps the system state of health, the manufacture date or the first use date on this phone.",
-        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    FamilyRow(RowPlace.Alone, "Design capacity", settings.designMah?.let { "$it mAh" } ?: "Set capacity when new", onClick = capacity)
+    StatGrid("Android status" to (health(reading?.health) ?: UNAVAILABLE), "Cycle count" to (reading?.cycleCount?.toString() ?: UNAVAILABLE))
+    if (history.completed > 0) {
+        GroupTitle("Charging habits")
+        StatGrid(
+            "Above 90% charge" to countSessions(history.sessionsAbove90),
+            "Above ${if (settings.temperature == TemperatureUnit.CELSIUS) "40 °C" else "104 °F"}" to countSessions(history.hotSessions),
+        )
+    }
+    Note("Android reports battery faults separately. Health is an estimate from the median of up to 10 qualifying charges. Temperature and measurement noise can affect it.")
 }
 
 @Composable
 internal fun ColumnScope.DrainPage(history: History, split: ScreenDrain?, systemBattery: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
     val gaps = history.drains
-    if (gaps.isEmpty()) {
-        EmptyState(Glyph.TIMER, "No drain intervals yet", "Battery needs two recorded charges to measure the drain between them.")
-    } else {
-        val (when_, latest) = gaps.first()
-        HeroCard {
-            Text("Latest drain", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
-            Text(unit(latest.percentPerHour, "% per hour"), style = MaterialTheme.typography.displayMedium, color = cs.onPrimaryContainer)
-            Text(listOfNotNull(date(when_), latest.averageMa?.let { unit(it, "mA") + " average" }).joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer)
+    val cs = MaterialTheme.colorScheme
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
+        if (gaps.isEmpty()) {
+            item { EmptyState(Glyph.TIMER, "No drain data yet", "Record two charges to see how quickly the battery drains between them.") }
+        } else {
+            val (end, latest) = gaps.first()
+            item(key = "latest") {
+                HeroCard(Modifier.padding(bottom = 6.dp)) {
+                    Text("Latest drain", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
+                    MainValue(unit(latest.percentPerHour, ""), "% per hour", cs.onPrimaryContainer)
+                    Text(listOfNotNull(date(end), latest.averageMa?.let { unit(it, "mA", 0) + " average" }).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer)
+                }
+            }
+            if (split != null && split.chargingStartedAt == end && (split.on != null || split.off != null)) {
+                item(key = "split") {
+                    StatGrid("Screen on" to (split.on?.format() ?: UNAVAILABLE), "Screen off" to (split.off?.format() ?: UNAVAILABLE),
+                        modifier = Modifier.padding(bottom = 6.dp))
+                }
+            }
         }
-        if (split != null && gaps.any { it.first == split.chargingStartedAt }) {
-            val on = split.on?.format()
-            val off = split.off?.format()
-            if (on != null || off != null) Tiles("Screen on" to (on ?: UNAVAILABLE), "Screen off" to (off ?: UNAVAILABLE))
+        item(key = "system") {
+            FamilyRow(RowPlace.Alone, "System battery usage", "See usage by app in Android Settings",
+                leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = systemBattery)
         }
-        FamilyGroup("Between charges", gaps.map { (time, drain) ->
-            { pos: RowPlace -> FamilyRow(pos, date(time), drain.format()) }
-        })
+        if (gaps.size > 1) {
+            item { GroupTitle("Earlier intervals") }
+            itemsIndexed(gaps.drop(1)) { i, (end, drain) ->
+                FamilyRow(RowPlace(i == 0, i == gaps.size - 2), date(end), drain.format())
+            }
+        }
     }
-    FamilyGroup(null, listOf { pos ->
-        FamilyRow(pos, "System battery usage", "See usage by app in Android Settings", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = systemBattery)
-    }, Modifier.padding(top = 8.dp))
 }
 
 private fun Drain.format() =
-    listOfNotNull(unit(percentPerHour, "% per hour"), averageMa?.let { unit(it, "mA") }).joinToString(" · ")
+    listOfNotNull(unit(percentPerHour, "% per hour"), averageMa?.let { unit(it, "mA", 0) }).joinToString(" · ")
 
 /** The top level of Settings, as Android's own and as Alerts: one row per section, each with its coloured disc, each opening its page. */
 @Composable
@@ -328,7 +594,7 @@ internal fun ColumnScope.SettingsPage(settings: BatterySettings, go: (Page) -> U
             leading = { AccentDisc(Glyph.BOLT, Accent.BATTERY) }, onClick = { go(Page.CHARGE_SETTINGS) }) },
         { pos -> FamilyRow(pos, "Units and capacity", settings.temperature.title() + ", " + (settings.designMah?.let { "$it mAh design" } ?: "design capacity not set"),
             leading = { AccentDisc(Glyph.THERMOSTAT, Accent.DISPLAY) }, onClick = { go(Page.UNITS) }) },
-        { pos -> FamilyRow(pos, "History", "Kept " + settings.retention.title().replaceFirstChar { it.lowercase() } + ", export as CSV",
+        { pos -> FamilyRow(pos, "History", settings.retention.title() + " · CSV export",
             leading = { AccentDisc(Glyph.HISTORY, Accent.STORAGE) }, onClick = { go(Page.HISTORY_SETTINGS) }) },
     ))
     FamilyGroup("App", listOf(
@@ -338,15 +604,24 @@ internal fun ColumnScope.SettingsPage(settings: BatterySettings, go: (Page) -> U
 
 @Composable
 internal fun ColumnScope.ChargeSettingsPage(settings: BatterySettings, go: (Page) -> Unit, systemBattery: () -> Unit,
-    setHotWarning: (Boolean) -> Unit = {}, setLiveCharging: (Boolean) -> Unit = {}) {
+    setHotWarning: (Boolean) -> Unit = {}, setLiveCharging: (Boolean) -> Unit = {},
+    openNotifications: (NotificationAccess) -> Unit = {}) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var access by remember { mutableStateOf(context.notificationAccess()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(settings) {
+        access = context.notificationAccess()
+        onPauseOrDispose { }
+    }
     FamilyGroup("While charging", listOf(
-        { pos -> SwitchRow(pos, "Charging progress", "A Live Update with the level and the time to full while the phone charges", settings.liveCharging, onChange = setLiveCharging) },
+        { pos -> SwitchRow(pos, "Charging progress", "Show power, level and estimated time while charging", settings.liveCharging, onChange = setLiveCharging) },
         { pos -> FamilyRow(pos, "Charge alert", settings.notificationLevel?.let { "When the battery reaches $it%" } ?: "Off", onClick = { go(Page.NOTIFICATION) }) },
-        { pos -> SwitchRow(pos, "Hot battery warning", "Notify once per charge when the battery gets hot", settings.hotWarning, onChange = setHotWarning) },
+        { pos -> SwitchRow(pos, "Hot battery warning", "Notify once at " + (if (settings.temperature == TemperatureUnit.CELSIUS) "42 °C" else "107.6 °F"), settings.hotWarning, onChange = setHotWarning) },
     ))
-    FamilyGroup(null, listOf { pos ->
-        FamilyRow(pos, "Battery settings", "Charging optimization in Android Settings", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = systemBattery)
-    }, Modifier.padding(top = 8.dp))
+    FamilyGroup("Android Settings", listOf(
+        { pos -> FamilyRow(pos, "Notification access", access.summary, leading = { EntryIcon(Glyph.OPEN_IN_NEW) },
+            onClick = { openNotifications(access) }) },
+        { pos -> FamilyRow(pos, "Battery settings", "Charging optimization", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = systemBattery) },
+    ))
 }
 
 @Composable
@@ -370,12 +645,13 @@ internal fun ColumnScope.HistorySettingsPage(settings: BatterySettings, go: (Pag
 
 @Composable
 internal fun ColumnScope.AboutPage() {
-    ua.olex.family.HeroCard {
-        Text("Battery", style = MaterialTheme.typography.headlineMedium)
-        Text("Level, charging, drain and health of this phone's battery.", style = MaterialTheme.typography.bodyLarge)
+    HeroCard {
+        Text("Battery", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text("Battery readings and charging history", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
     FamilyGroup("App information", listOf(
         { pos -> FamilyRow(pos, "Version", appVersion()) },
+        { pos -> FamilyRow(pos, android.os.Build.MODEL, androidBuildLabel()) },
         { pos -> FamilyRow(pos, "Source", "Android's battery service: level, current, charge counter, temperature and cycle count") },
         { pos -> FamilyRow(pos, "Storage", "Charge sessions and settings are stored on this phone only.") },
     ), Modifier.padding(top = 8.dp))
@@ -405,7 +681,7 @@ internal fun ColumnScope.AlertLevelPage(level: Int?, set: (Int?) -> Unit) {
             }, range = 50f..100f, steps = 9)
         }
     }
-    Text("One notification when the battery reaches this level while it charges.",
+    Text("One alert per charge. This does not limit charging. Set a charge limit in Android Settings.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 }
@@ -434,12 +710,15 @@ internal fun EditDialogPreview(edit: Edit, settings: BatterySettings, charger: S
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(form.title, style = MaterialTheme.typography.headlineSmall)
             form.Body()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 form.Dismiss({}, {}); form.Confirm({})
             }
         }
     }
 }
+
+internal fun isPixel10ProXl(manufacturer: String, model: String) =
+    manufacturer.equals("Google", ignoreCase = true) && model.equals("Pixel 10 Pro XL", ignoreCase = true)
 
 @Stable
 internal class EditForm(val edit: Edit, private val initial: String) {
@@ -458,9 +737,14 @@ internal class EditForm(val edit: Edit, private val initial: String) {
 
     @Composable fun Body() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (capacity) "The capacity printed for this phone's battery when new, from its specifications. Health compares the estimate with it."
-                else "A name for the charger or cable of this session, such as Desk 45 W. Charger check ranks chargers by it.",
+            val pixel = capacity && isPixel10ProXl(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+            Text(if (pixel) "Pixel 10 Pro XL has a typical capacity of 5200 mAh. You can enter a different value."
+                else if (capacity) "Enter the capacity when new. Clear the field to remove it."
+                else "Use the same name across sessions to compare chargers.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (pixel && value != "5200") {
+                ua.olex.family.FamilyButton("Use 5200 mAh", { value = "5200" })
+            }
             OutlinedTextField(value, { next -> if (next.length <= (if (capacity) 5 else 40) && (!capacity || next.all(Char::isDigit))) value = next },
                 modifier = Modifier.fillMaxWidth(), singleLine = true, isError = value.isNotEmpty() && !valid,
                 label = { Text(if (capacity) "Capacity in mAh" else "Name") },
@@ -479,60 +763,11 @@ private fun rememberEditForm(edit: Edit, settings: BatterySettings, charger: Str
     }
 }
 
-/** Facts in tiles, two to a row; an odd last one takes the whole row. A tile named in [alert] turns to the error container. */
-@Composable
-private fun Tiles(vararg facts: Pair<String, String>, alert: String? = null, rolling: Boolean = false) {
-    val gap = UiTokens.rowGap
-    val rows = facts.toList().chunked(2)
-    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        rows.forEachIndexed { r, pair ->
-            val top = if (r == 0) UiTokens.outerCorner else UiTokens.innerCorner
-            val bottom = if (r == rows.lastIndex) UiTokens.outerCorner else UiTokens.innerCorner
-            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                pair.forEachIndexed { c, (label, value) ->
-                    val full = pair.size == 1
-                    val right = c == 1 || full
-                    val shape = RoundedCornerShape(
-                        topStart = if (c == 0) top else UiTokens.innerCorner,
-                        topEnd = if (right) top else UiTokens.innerCorner,
-                        bottomEnd = if (right) bottom else UiTokens.innerCorner,
-                        bottomStart = if (c == 0) bottom else UiTokens.innerCorner,
-                    )
-                    StatTile(label, value, Modifier.weight(1f).fillMaxSize(), alert = label == alert, rolling = rolling, shape = shape)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LevelBar(level: Int, note: String?, ink: Color, fill: Color, modifier: Modifier = Modifier, charging: Boolean = false) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // One text, so at a large font the note wraps after the level instead of squeezing beside it.
-        val large = MaterialTheme.typography.titleLarge.toSpanStyle()
-        Text(androidx.compose.ui.text.buildAnnotatedString {
-            withStyle(large) { append("$level%") }
-            if (note != null) append("  $note")
-        }, style = MaterialTheme.typography.bodyMedium, color = ink)
-        // Material 3 Expressive's own progress bars: wavy while the battery charges (as a seek bar is wavy while music plays), flat
-        // otherwise and in Battery Saver. The level moves with Material's progress spec.
-        val still = LocalPowerSave.current
-        val target = level.coerceIn(0, 100) / 100f
-        val moving by animateFloatAsState(target, androidx.compose.material3.ProgressIndicatorDefaults.ProgressAnimationSpec, label = "Level")
-        val shown = if (still) target else moving
-        val color by animateColorAsState(fill, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "Level tone")
-        val track = ink.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surface)
-        val bar = Modifier.fillMaxWidth().semantics { contentDescription = "Battery level $level percent" }
-        if (charging && !still) androidx.compose.material3.LinearWavyProgressIndicator({ shown }, bar, color = color, trackColor = track)
-        else androidx.compose.material3.LinearProgressIndicator({ shown }, bar.height(8.dp), color = color, trackColor = track)
-    }
-}
-
 @Composable
 private fun LevelChange(from: Int?, to: Int?) {
-    Column(Modifier.width(68.dp), horizontalAlignment = Alignment.Start) {
-        Text(level(to), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        Text("from ${level(from)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.width(if (LocalDensity.current.fontScale > 1.25f) 86.dp else 68.dp), horizontalAlignment = Alignment.Start) {
+        Text(to?.let { "$it%" } ?: "?", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        if (from != null) Text("from $from%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -546,75 +781,9 @@ private fun Rank(position: Int) {
     }
 }
 
-@Composable
-private fun Plot(title: String, values: List<Double?>, times: Pair<String?, String?>?, suffix: String, decimals: Int = 1, convert: (Double) -> Double = { it }) {
-    val present = values.filterNotNull().map(convert)
-    if (present.size < 2) return
-    Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text("${unit(present.min(), "", decimals).trim()} to ${unit(present.max(), suffix, decimals)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Trend(values.map { it?.let(convert) }, title, MaterialTheme.colorScheme.primary, Modifier.padding(top = 8.dp), fill = true, reveal = true)
-            if (times?.first != null && times.second != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(times.first!!, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(times.second!!, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Trend(values: List<Double?>, label: String, line: Color, modifier: Modifier = Modifier, fill: Boolean = false, reveal: Boolean = false) {
-    // A chart opens left to right once, when it first appears; a live one never replays and Battery Saver skips it.
-    val still = LocalPowerSave.current
-    val wipe = remember { Animatable(if (reveal && !still) 0f else 1f) }
-    val spec = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
-    LaunchedEffect(Unit) { if (wipe.value < 1f) wipe.animateTo(1f, spec) }
-    val present = values.filterNotNull()
-    val high = present.maxOrNull() ?: return
-    val low = present.minOrNull() ?: return
-    val range = high - low
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    Canvas(modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = label }) {
-        val pad = 4.dp.toPx()
-        fun point(index: Int, value: Double) = Offset(
-            size.width * index / values.lastIndex.coerceAtLeast(1),
-            if (range == 0.0) size.height / 2 else size.height - pad - (size.height - 2 * pad) * ((value - low) / range).toFloat(),
-        )
-        val ink = if (fill) grid else line.copy(alpha = 0.3f)
-        for (g in listOf(pad, size.height / 2, size.height - pad)) drawLine(ink, Offset(0f, g), Offset(size.width, g), 1.dp.toPx())
-        clipRect(right = size.width * wipe.value) {
-        val path = Path()
-        var started = false
-        var last: Offset? = null
-        values.forEachIndexed { index, value ->
-            if (value == null) return@forEachIndexed
-            val p = point(index, value)
-            if (!started) { path.moveTo(p.x, p.y); started = true } else path.lineTo(p.x, p.y)
-            last = p
-        }
-        if (fill) {
-            val area = Path().apply { addPath(path); lineTo(last!!.x, size.height); lineTo(0f, size.height); close() }
-            drawPath(area, line.copy(alpha = 0.12f))
-        }
-        drawPath(path, line, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        last?.let { drawCircle(line, 5.dp.toPx(), it) }
-        }
-    }
-}
-
 private fun ua.olex.battery.data.SessionStats.average(): Double? =
     sampledMs?.takeIf { it > 0 }?.let { duration -> energyWh?.times(3_600_000)?.div(duration) }
 
-private fun wear(percent: Double): String = when {
-    percent >= 90 -> "excellent"
-    percent >= 80 -> "good"
-    else -> "worn"
-}
-
-private fun level(value: Int?): String = value?.let { "$it%" } ?: UNAVAILABLE
 private fun plug(value: PlugType?): String? = when (value) {
     PlugType.NONE -> "On battery"
     PlugType.AC -> "Wired"
@@ -650,12 +819,22 @@ private fun unit(value: Double, suffix: String, decimals: Int = 1): String =
 
 private fun duration(ms: Long): String {
     val minutes = (ms.coerceAtLeast(0) + 59_999) / 60_000
-    return if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"
+    return when {
+        minutes < 60 -> "$minutes min"
+        minutes % 60 == 0L -> "${minutes / 60} h"
+        else -> "${minutes / 60} h ${minutes % 60} min"
+    }
 }
 
 private fun date(ms: Long): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
         .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(ms))
+
+private fun timeWithSeconds(ms: Long): String =
+    DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(ms))
+
+private fun shortDate(ms: Long): String =
+    DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(ms))
 
 private fun time(ms: Long): String =
     DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(ms))

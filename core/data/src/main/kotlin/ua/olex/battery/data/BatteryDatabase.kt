@@ -89,6 +89,8 @@ data class SessionStats(
     val sampledMs: Long?,
     val firstCounter: Long?,
     val lastCounter: Long?,
+    val lastLevel: Int? = null,
+    val maxLevel: Int? = null,
 )
 
 @Dao
@@ -106,22 +108,27 @@ interface BatteryDao {
 
     @Query(
         """WITH points AS (
-            SELECT sessionId, timeMs, temperatureC, counterUah,
+            SELECT sessionId, timeMs, temperatureC, counterUah, level,
                 CASE WHEN currentUa >= 0 THEN currentUa * voltageMv / 1000000000.0 END AS watts
             FROM samples
         ), intervals AS (
             SELECT *, timeMs - lag(timeMs) OVER w AS duration, lag(watts) OVER w AS previousWatts,
                 first_value(counterUah) OVER w AS firstCounter,
+                last_value(level) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS lastLevel,
                 last_value(counterUah) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS lastCounter
             FROM points WINDOW w AS (PARTITION BY sessionId ORDER BY timeMs)
         )
         SELECT sessionId, max(watts) AS peakWatts, max(temperatureC) AS peakTemperatureC,
             sum(CASE WHEN duration BETWEEN 1 AND 60000 THEN (watts + previousWatts) * duration / 7200000.0 END) AS energyWh,
             sum(CASE WHEN duration BETWEEN 1 AND 60000 AND watts IS NOT NULL AND previousWatts IS NOT NULL THEN duration END) AS sampledMs,
-            max(firstCounter) AS firstCounter, max(lastCounter) AS lastCounter
+            max(firstCounter) AS firstCounter, max(lastCounter) AS lastCounter, max(lastLevel) AS lastLevel, max(level) AS maxLevel
         FROM intervals GROUP BY sessionId""",
     )
     fun statistics(): Flow<List<SessionStats>>
+
+    @Query("""SELECT id FROM charge_sessions
+        WHERE endedAt IS NOT NULL AND endLevel - startLevel > 30 ORDER BY startedAt DESC, id DESC""")
+    fun capacityCandidates(): Flow<List<Long>>
 
     @Query("SELECT * FROM charge_sessions ORDER BY startedAt DESC, id DESC LIMIT 1")
     suspend fun latestSession(): SessionRow?
@@ -149,9 +156,9 @@ interface BatteryDao {
            p.currentUa, p.voltageMv, p.temperatureC, p.state, p.plug
            FROM samples AS p JOIN charge_sessions AS s ON p.sessionId = s.id
            LEFT JOIN chargers AS c ON s.chargerId = c.id
-           WHERE p.id > :after AND p.id <= :through ORDER BY p.id LIMIT 512""",
+           WHERE p.id > :after AND p.id <= :through ORDER BY p.id LIMIT :batchSize""",
     )
-    suspend fun exportPage(after: Long, through: Long): List<ExportRow>
+    suspend fun exportPage(after: Long, through: Long, batchSize: Int): List<ExportRow>
 }
 
 @Database(entities = [SessionRow::class, SampleRow::class, ChargerRow::class], version = 1, exportSchema = true)

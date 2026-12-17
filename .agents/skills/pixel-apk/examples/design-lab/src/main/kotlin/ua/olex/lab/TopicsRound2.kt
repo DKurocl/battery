@@ -273,6 +273,8 @@ internal fun InstrumentControlsDemo() {
             ua.olex.family.FamilyIconSwitch("Lamp", on, if (on) Glyph.FLASHLIGHT_ON else Glyph.FLASHLIGHT_OFF, { on = !on })
             val reading = if (on) "${level.toInt()} of 5" else "Off"
             ua.olex.family.FamilyReading(reading, if (on) "Lamp on" else "Lamp off", good = on)
+            ua.olex.family.FamilyTrend(listOf(0L, 1L, 2L, 3L, 4L), listOf(1.0, 3.0, null, 2.0, 4.0),
+                listOf(0..1, 3..4), "Brightness history with a missing sample")
             ua.olex.family.FamilySlider("Brightness", reading, level, { level = it }, range = 1f..5f, steps = 3)
             var filter by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
             ua.olex.family.ConnectedChoice(listOf("Normal", "High contrast", "Inverted"), filter, { filter = it })

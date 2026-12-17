@@ -20,8 +20,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install pinned SDK
         run: |
-          if [[ ! -f "$ANDROID_HOME/platforms/android-37.1/android.jar" || ! -x "$ANDROID_HOME/build-tools/37.0.0/aapt" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;37.0.0'
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.2/android.jar" || ! -f "$ANDROID_HOME/platforms/android-37.1/android.jar" || ! -x "$ANDROID_HOME/build-tools/37.0.0/aapt" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'platforms;android-37.2' 'build-tools;37.0.0'
           fi
       - name: Test, lint and assemble with R8
         env:
@@ -86,8 +86,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo chmod a+rw /dev/kvm
-          if [[ ! -f "$ANDROID_HOME/platforms/android-37.1/android.jar" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;37.0.0'
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.2/android.jar" || ! -f "$ANDROID_HOME/platforms/android-37.1/android.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'platforms;android-37.2' 'build-tools;37.0.0'
           fi
       - name: Verify charge and unplug on an API 35 emulator
         uses: reactivecircus/android-emulator-runner@v2

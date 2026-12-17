@@ -109,4 +109,33 @@ class BatteryMathTest {
         assertEquals(2_000_000L, timeToFullMs(readings, 5000.0))
     }
 
+
+    @Test fun chargeAlertEstimatesOnlyWhenTheObservedChargeIsStable() {
+        val samples = (0..4).map { Sample(it * 30_000L, 70, 3_000_000L + it * 15_000, state = BatteryState.CHARGING) }
+        assertEquals(1_040_000L, timeToLevelMs(samples, 5200.0, 80))
+        assertEquals(0L, timeToLevelMs(samples, null, 70))
+        assertNull(timeToLevelMs(samples, 5200.0, 101))
+        assertNull(timeToLevelMs(samples.dropLast(1), 5200.0, 80))
+        assertNull(timeToLevelMs(samples, null, 80))
+        assertNull(timeToLevelMs(samples.map { it.copy(state = BatteryState.IDLE) }, 5200.0, 80))
+        assertNull(timeToLevelMs(samples + samples.last().copy(timeMs = 150_000, counterUah = 3_060_001), 5200.0, 80))
+    }
+
+    @Test fun timelineSelectionFollowsTimeEvenWithMissingReadings() {
+        val times = listOf(1000L, 2000L, 3000L, 10_000L)
+        assertEquals(2, nearestReading(times, 0.6f))
+        assertEquals(3, nearestReading(times, 0.7f))
+        assertEquals(0, nearestReading(times, -1f))
+        assertEquals(3, nearestReading(times, 2f))
+        assertEquals(0, nearestReading(listOf(1L), 0.5f))
+        assertNull(nearestReading(emptyList(), 0.5f))
+        assertNull(nearestReading(times, Float.NaN))
+    }
+
+    @Test fun linesBreakAtSensorGapsPausesAndResets() {
+        val times = listOf(0L, 30L, 60L, 90L, 180L, 210L, 0L)
+        val values = listOf(0.0, 10.0, null, 13.0, 17.0, 11.0, 10.0)
+        assertEquals(listOf(0..1, 3..3, 4..5, 6..6), measuredRuns(times, values, 60))
+        assertTrue(measuredRuns(times, List(times.size) { null }, 60).isEmpty())
+    }
 }

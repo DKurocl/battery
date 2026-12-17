@@ -5,7 +5,8 @@ plugins {
 }
 android {
     namespace = "ua.olex.battery"
-    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    // Android 18 Beta 1 exposes MemoryBudgetManager through the stable 37.2 SDK.
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "ua.olex.battery"
         minSdk = 35
