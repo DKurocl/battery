@@ -20,6 +20,7 @@ These are Robolectric renders with example measurements, in light and dark theme
 ## Beta compatibility
 
 - The app compiles against stable SDK 37.2. Other modules retain SDK 37.1. Minimum 35 and target 37 preserve the existing install path. No preview codename is required by the APK.
+- DataStore 1.2.1 replaces 1.2.0. The original native shared counter ended its RELRO region at 0xd000 on arm64 and triggered a compatibility dialog on the 16 KB beta image, even with a correctly aligned APK. The patch ends it at 0xc000. The beta test must reach Settings on a fresh installation without dismissing any OS compatibility dialog.
 - Android 18 Beta 1 system image DP21.261120.006 reports preview SDK 3801, full SDK 37.2 and 16384-byte pages in the selected emulator. About includes the build ID. Feature checks use the public SDK level and service availability.
 - Before a CSV export, the app asks the public memory budget service once on an IO thread. At 90% of a reported process or package budget it requests 64 rows at a time instead of 512. The same keyset pagination and upper bound apply. Missing support falls back to 512. The threshold is an app choice. No heap increase or speedup is assumed.
 - Live readings are sampled only while Now is visible and the host is started. History queries are scoped to the pages that need them. There is no continuous animation on the charge bar. Android controls whether a charging notification becomes a Live Update.
