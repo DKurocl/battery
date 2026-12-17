@@ -18,18 +18,23 @@ import java.time.Instant
 /** How far the app has come up after the splash (0 hidden, 1 shown). Read in the draw phase by [Modifier.splashReveal]. */
 class RevealState(start: Float = 0f) {
     var value by mutableFloatStateOf(start)
+    // Set before composition when the native launch window owns the crossfade.
+    internal var nativeWindow = false
 }
 
 /** Fade and raise the page from the 20 dp offset seen on the Pixel Clock launch. */
 fun Modifier.splashReveal(state: RevealState): Modifier = graphicsLayer {
     val t = state.value.coerceIn(0f, 1f)
-    alpha = FamilyMotion.launchAlpha.transform(t)
+    // Keep the first drawn frame opaque under the system splash. RenderThread can
+    // finish fading that window while the UI thread is still preparing a frame.
+    alpha = if (state.nativeWindow) 1f else FamilyMotion.launchAlpha.transform(t)
     translationY = 20.dp.toPx() * (1f - FamilyMotion.launchPosition.transform(t))
 }
 
 /** Hand over the native launch window after its icon motion. A warm launch starts settled. */
 object SplashHandoff {
     fun install(activity: Activity, reveal: RevealState) {
+        reveal.nativeWindow = true
         activity.splashScreen.setOnExitAnimationListener { splash ->
             val saver = activity.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
             if (saver || !ValueAnimator.areAnimatorsEnabled()) { reveal.value = 1f; splash.remove(); return@setOnExitAnimationListener }

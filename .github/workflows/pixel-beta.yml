@@ -5,6 +5,8 @@ on:
       - '.github/workflows/pixel-beta.yml'
       - 'app/src/androidTest/java/ua/olex/battery/PixelBetaTest.kt'
       - 'app/src/main/java/ua/olex/battery/PlatformSupport.kt'
+      - 'family/src/main/kotlin/ua/olex/family/Splash.kt'
+      - 'gradle/libs.versions.toml'
   workflow_dispatch:
     inputs:
       platform:
@@ -59,14 +61,42 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew :app:assembleDebug
+          python3 -m venv "$RUNNER_TEMP/pixel-check"
+          "$RUNNER_TEMP/pixel-check/bin/pip" install 'Pillow==12.0.0'
+          cat > "$RUNNER_TEMP/check-frame.py" <<'PY'
+          import sys
+          from PIL import Image
+          # Ignore the status and gesture bars. A flat window must never count as a launch.
+          with Image.open(sys.argv[1]) as im:
+              w, h = im.size
+              content = im.crop((0, h // 10, w, h * 9 // 10)).convert('L')
+              histogram = content.histogram()
+              peak = max(range(256), key=histogram.__getitem__)
+              ink = sum(n for level, n in enumerate(histogram) if abs(peak - level) > 35)
+              if ink < content.width * content.height * .005:
+                  sys.exit(1)
+          PY
           adb install -r -t app/build/outputs/apk/debug/app-debug.apk
           adb shell dumpsys battery unplug
           adb shell dumpsys battery set level 64
           for theme in no yes; do
             adb shell cmd uimode night "$theme"
             adb shell am start -W -S -n ua.olex.battery/.MainActivity
+            frame="beta-evidence/now-night-$theme.png"
+            ready=0
+            for attempt in $(seq 1 10); do
+              sleep 1
+              adb exec-out screencap -p > "$frame"
+              if "$RUNNER_TEMP/pixel-check/bin/python" "$RUNNER_TEMP/check-frame.py" "$frame"; then
+                ready=1
+                break
+              fi
+            done
+            test "$ready" = 1
+            # The first nonempty frame can be the splash icon. Capture the settled page.
             sleep 2
-            adb exec-out screencap -p > "beta-evidence/now-night-$theme.png"
+            adb exec-out screencap -p > "$frame"
+            "$RUNNER_TEMP/pixel-check/bin/python" "$RUNNER_TEMP/check-frame.py" "$frame"
           done
           adb shell dumpsys battery reset
       - name: Check startup, memory API, About and notification access
