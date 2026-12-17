@@ -29,9 +29,11 @@ mkdir -p emulator-evidence
 for theme in no yes; do
     adb shell cmd statusbar collapse
     adb shell cmd uimode night "$theme"
-    adb shell cmd statusbar expand-settings
     found=0
     for attempt in $(seq 1 12); do
+        # SystemUI may recreate the shade after a theme switch, leaving the
+        # launcher in front. Reopen it before retrying the same tile assertions.
+        adb shell cmd statusbar expand-settings
         sleep 2
         adb shell uiautomator dump /sdcard/battery-tile.xml > /dev/null || true
         adb exec-out cat /sdcard/battery-tile.xml > "emulator-evidence/tile-$theme.xml" || true

@@ -41,7 +41,7 @@ internal fun decodeReading(
     counter: Int?,
 ): Reading {
     fun extra(key: String): Int? = intent?.getIntExtra(key, Int.MIN_VALUE)?.takeUnless { it == Int.MIN_VALUE }
-    val state = when (extra(BatteryManager.EXTRA_STATUS)) {
+    val reportedState = when (extra(BatteryManager.EXTRA_STATUS)) {
         BatteryManager.BATTERY_STATUS_CHARGING -> BatteryState.CHARGING
         BatteryManager.BATTERY_STATUS_DISCHARGING -> BatteryState.DISCHARGING
         BatteryManager.BATTERY_STATUS_FULL -> BatteryState.FULL
@@ -56,6 +56,11 @@ internal fun decodeReading(
         BatteryManager.BATTERY_PLUGGED_DOCK -> PlugType.DOCK
         else -> PlugType.UNKNOWN
     }
+    // A sticky broadcast can still say CHARGING after the source has gone away.
+    // Keep the raw sensor data, but wait for a coherent status before signing current.
+    val state = if (plug == PlugType.NONE && reportedState == BatteryState.CHARGING) {
+        BatteryState.UNKNOWN
+    } else reportedState
     val health = when (extra(BatteryManager.EXTRA_HEALTH)) {
         BatteryManager.BATTERY_HEALTH_GOOD -> Health.GOOD
         BatteryManager.BATTERY_HEALTH_OVERHEAT -> Health.OVERHEAT

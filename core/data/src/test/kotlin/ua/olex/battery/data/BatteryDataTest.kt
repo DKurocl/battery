@@ -43,6 +43,24 @@ class BatteryDataTest {
         assertNull(decodeReading(123, null, 100, null, null).sample.currentUa)
     }
 
+    @Test fun staleChargingStatusAfterUnplugDoesNotInventPower() {
+        val intent = Intent(Intent.ACTION_BATTERY_CHANGED)
+            .putExtra(BatteryManager.EXTRA_PLUGGED, 0)
+            .putExtra(BatteryManager.EXTRA_VOLTAGE, 5000)
+            .putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_CHARGING)
+        val stale = decodeReading(0, intent, 900_000, 850_000, null)
+        assertEquals(PlugType.NONE, stale.sample.plug)
+        assertEquals(BatteryState.UNKNOWN, stale.sample.state)
+        assertEquals(900_000, stale.sample.rawCurrentUa)
+        assertNull(stale.sample.currentUa)
+        assertNull(stale.averageCurrentUa)
+        assertNull(stale.sample.watts)
+        intent.putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_DISCHARGING)
+        val next = decodeReading(1000, intent, 900_000, 850_000, null)
+        assertEquals(BatteryState.DISCHARGING, next.sample.state)
+        assertEquals(-4.5, next.sample.watts)
+    }
+
     @Test fun schemaRoundTripsReadingsAndExportsQuotedCsv() = runBlocking {
         val app: Application = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(app, BatteryDatabase::class.java).build()
@@ -54,8 +72,19 @@ class BatteryDataTest {
             dao.insertSample(SampleRow.from(session, sample))
             assertEquals(sample, dao.samples(session).first().single().toSample())
             assertEquals(1, dao.chargers().first().size)
+            assertTrue(dao.capacityCandidates().first().isEmpty())
+            dao.insertSample(SampleRow.from(session, sample.copy(timeMs = 30_123, level = 95)))
+            dao.insertSample(SampleRow.from(session, sample.copy(timeMs = 60_123, level = 89)))
+            val stats = dao.statistics().first().single()
+            assertEquals(89, stats.lastLevel)
+            assertEquals(95, stats.maxLevel)
+            dao.updateSession(dao.latestSession()!!.copy(endedAt = 60_123, endLevel = 89))
+            assertEquals(listOf(session), dao.capacityCandidates().first())
             val out = StringWriter()
             db.writeHistoryCsv(out)
+            val paged = StringWriter()
+            db.writeHistoryCsv(paged, batchSize = 1)
+            assertEquals(out.toString(), paged.toString())
             assertTrue(out.toString().contains("\"'=desk, \"\"A\"\"\""))
             assertTrue(out.toString().contains("1970-01-01T00:00:00.123Z,30,1500000,400000,4000,32.0,CHARGING,AC"))
         } finally {

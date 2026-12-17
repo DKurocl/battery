@@ -5,7 +5,8 @@ plugins {
 }
 android {
     namespace = "ua.olex.battery"
-    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    // Android 18 Beta 1 exposes MemoryBudgetManager through the stable 37.2 SDK.
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "ua.olex.battery"
         minSdk = 35
@@ -26,6 +27,8 @@ android {
     // The UI is English: library strings in the other 80-odd languages only filled resources.arsc, which ships uncompressed.
     androidResources { localeFilters += "en" }
     packaging {
+        // Compress DEX in the standalone download. Keep native libraries directly mapped and aligned.
+        dex.useLegacyPackaging = true
         // Licence texts, Kotlin's reflection tables and library version stamps: nothing in the app reads them at run time.
         resources.excludes += listOf("META-INF/androidx/**/LICENSE.txt", "META-INF/*.version", "kotlin/**/*.kotlin_builtins", "kotlin/*.kotlin_builtins")
     }
@@ -55,6 +58,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.work.runtime)
     implementation(libs.room.runtime)
+    implementation(libs.mlkit.genai.prompt)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(platform(libs.compose.bom))

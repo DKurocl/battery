@@ -44,7 +44,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, alert:
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = if (alert) cs.onErrorContainer else cs.onSurfaceVariant)
             val ink = if (alert) cs.onErrorContainer else cs.onSurface
-            if (rolling) RollingNumber(value, MaterialTheme.typography.titleLarge, color = ink, tabular = true)
+            if (rolling && value.length <= 8 && value.any { it.isDigit() } && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f) RollingNumber(value, MaterialTheme.typography.titleLarge, color = ink, tabular = true)
             else Text(value, style = MaterialTheme.typography.titleLarge, color = ink)
         }
     }
@@ -60,7 +60,8 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, alert:
 fun StatGrid(facts: List<Pair<String, String>>, modifier: Modifier = Modifier, alert: String? = null, rolling: Boolean = false) {
     if (facts.isEmpty()) return
     val gap = UiTokens.rowGap
-    val rows = facts.chunked(2)
+    val columns = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.45f) 1 else 2
+    val rows = facts.chunked(columns)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
         rows.forEachIndexed { r, pair ->
             val top = if (r == 0) UiTokens.outerCorner else UiTokens.innerCorner

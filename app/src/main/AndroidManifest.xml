@@ -4,7 +4,13 @@
     <!-- Lets Android 16 show the charge as a Live Update (a status bar chip); nothing else. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
-    <application android:name=".BatteryApp" android:theme="@style/BatteryTheme" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:allowBackup="false" android:dataExtractionRules="@xml/backup_rules">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <application android:name=".BatteryApp" android:enableOnBackInvokedCallback="true" android:theme="@style/BatteryTheme" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:allowBackup="false" android:dataExtractionRules="@xml/backup_rules">
+        <!-- Explicit initialization on the first request only. No SDK transport jobs. -->
+        <provider android:name="com.google.mlkit.common.internal.MlKitInitProvider" tools:node="remove" />
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
+        <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove" />
+        <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver" tools:node="remove" />
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
@@ -12,7 +18,7 @@
             tools:node="merge">
             <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
         </provider>
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:configChanges="uiMode" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -39,12 +39,15 @@ counter growth and shown only while it is stable (±10%).
 ## 3. Screens
 
 ### Now (home)
-- One large number: current in mA, rolling digits (`RollingText` from DKurocl/earbuds), positive
-  when charging, negative when discharging, with "Charging · 18.4 W" or "Discharging · 1.2 W" under it.
-- A 60 second live graph of current under it, drawn only while the screen is visible.
-- Cards: level and time to full or time left at the current drain, temperature, voltage, plug type,
-  health and cycle count.
+- Lead with a rolling charge percentage, a wide level indicator, status and an estimate to the next alert or full charge when supported by stable readings.
+- Open Battery insights, drain history or system battery settings from one connected group.
+- Show temperature, battery power, signed current and power source above a 60 second live graph. Keep voltage, average current, Android status and cycles in Details.
 - Updates every second while visible, nothing while hidden.
+
+### Battery insights
+- Show daily connected time and compare the last seven local dates with the previous seven. Assign completed sessions and off-charger intervals to their end dates.
+- Compare the same measured percentage ranges across charges. Report atypically slow charging, high drain and wireless heat only with enough observations. [Thresholds and limitations](docs/PIXEL-BETA.md#battery-insights).
+- Compute all results locally. When multiple facts are available, offer an explicit Gemini Nano action to select and order observations. Require separate confirmation before requesting an AICore download. Never send measurements to a server or run inference in the background.
 
 ### Charging (history of charge sessions)
 - One row per session: start and end level, duration, energy in Wh, peak and average watts, peak
@@ -95,7 +98,7 @@ Exactly the family style in [docs/FAMILY-STYLE.md](docs/FAMILY-STYLE.md): Google
 Material Symbols, segmented rows, Pixel switch, choices on their own radio page, the splash
 handoff, MotionScheme.expressive springs, no idle loops. Build every screen from the `:family` kit.
 
-Bottom navigation: Now, Charging, Health. Drain and Settings open from Now. Each tab icon morphs from
+Bottom navigation: Now, Charging, Health. Battery insights, Drain and Settings open from Now. Each tab icon morphs from
 outline to filled and plays its own gesture when chosen. Launcher shortcuts open Charging and Health.
 The splash charges the launcher battery and strikes its bolt (`drawable/splash_battery.xml`), then
 hands off to the page.
