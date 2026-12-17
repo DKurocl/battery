@@ -510,7 +510,7 @@ internal fun ColumnScope.HealthPage(history: History, reading: Reading?, setting
             val note = when {
                 percent == null -> "Set design capacity to see a percentage"
                 percent < 80.0 -> "Below 80% of design capacity"
-                else -> "${unit(estimate.medianMah, "mAh", 0)} of ${settings.designMah} mAh"
+                else -> "${unit(estimate.medianMah, "mAh", 0)} of ${settings.designMah}\u00a0mAh"
             }
             Text(note, style = MaterialTheme.typography.bodyLarge, color = tone.ink)
             Text("Based on ${countSessions(estimate.sessions)}", style = MaterialTheme.typography.bodyMedium, color = tone.ink)
@@ -529,7 +529,7 @@ internal fun ColumnScope.HealthPage(history: History, reading: Reading?, setting
             }
         }
     }
-    FamilyRow(RowPlace.Alone, "Design capacity", settings.designMah?.let { "$it mAh" } ?: "Set capacity when new", onClick = capacity)
+    FamilyRow(RowPlace.Alone, "Design capacity", settings.designMah?.let { "$it\u00a0mAh" } ?: "Set capacity when new", onClick = capacity)
     StatGrid("Android status" to (health(reading?.health) ?: UNAVAILABLE), "Cycle count" to (reading?.cycleCount?.toString() ?: UNAVAILABLE))
     if (history.completed > 0) {
         GroupTitle("Charging habits")
@@ -628,7 +628,7 @@ internal fun ColumnScope.ChargeSettingsPage(settings: BatterySettings, go: (Page
 internal fun ColumnScope.UnitsPage(settings: BatterySettings, go: (Page) -> Unit, edit: (Edit) -> Unit) {
     FamilyGroup(null, listOf(
         { pos -> FamilyRow(pos, "Temperature unit", settings.temperature.title(), onClick = { go(Page.TEMPERATURE) }) },
-        { pos -> FamilyRow(pos, "Design capacity", settings.designMah?.let { "$it mAh" } ?: "Not set", onClick = { edit(Edit.CAPACITY) }) },
+        { pos -> FamilyRow(pos, "Design capacity", settings.designMah?.let { "$it\u00a0mAh" } ?: "Not set", onClick = { edit(Edit.CAPACITY) }) },
     ))
     Text("Health compares the measured full charge with the design capacity.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -813,16 +813,16 @@ private fun Retention.title() = when (this) {
     Retention.FOREVER -> "Forever"
 }
 
-/** "18.4 W", "4970 mAh"; a percent sign follows the number directly, as Android writes it ("99%", "3.9% per hour"). */
+/** Keep a measurement together when a summary wraps. Percent signs need no space. */
 private fun unit(value: Double, suffix: String, decimals: Int = 1): String =
-    String.format(Locale.getDefault(), if (suffix.startsWith("%")) "%.${decimals}f%s" else "%.${decimals}f %s", value, suffix).trim()
+    String.format(Locale.getDefault(), if (suffix.startsWith("%")) "%.${decimals}f%s" else "%.${decimals}f\u00a0%s", value, suffix).trim()
 
 private fun duration(ms: Long): String {
     val minutes = (ms.coerceAtLeast(0) + 59_999) / 60_000
     return when {
-        minutes < 60 -> "$minutes min"
-        minutes % 60 == 0L -> "${minutes / 60} h"
-        else -> "${minutes / 60} h ${minutes % 60} min"
+        minutes < 60 -> "$minutes\u00a0min"
+        minutes % 60 == 0L -> "${minutes / 60}\u00a0h"
+        else -> "${minutes / 60}\u00a0h ${minutes % 60}\u00a0min"
     }
 }
 

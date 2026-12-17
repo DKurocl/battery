@@ -54,10 +54,10 @@ class InspectionTest {
                     settings = BatterySettings(temperature = TemperatureUnit.FAHRENHEIT))
             }
         }
-        screen.onNodeWithContentDescription("Power, 8.0 W at", substring = true).performTouchInput {
+        screen.onNodeWithContentDescription("Power, 8.0\u00a0W at", substring = true).performTouchInput {
             click(Offset(width * .34f, center.y))
         }
-        screen.onNodeWithText("10.0 W").assertIsDisplayed()
+        screen.onNodeWithText("10.0\u00a0W").assertIsDisplayed()
         screen.onNodeWithText("Level").performClick()
         screen.onNodeWithText("47%").assertIsDisplayed()
         screen.onNodeWithText("Temp").performClick()
@@ -65,8 +65,8 @@ class InspectionTest {
         screen.onNodeWithContentDescription("Temp, Not available at", substring = true).performTouchInput {
             click(Offset(0f, center.y))
         }
-        screen.onNodeWithText("86.0 °F").assertIsDisplayed()
-        val actions = screen.onNodeWithContentDescription("Temp, 86.0 °F at", substring = true)
+        screen.onNodeWithText("86.0\u00a0°F").assertIsDisplayed()
+        val actions = screen.onNodeWithContentDescription("Temp, 86.0\u00a0°F at", substring = true)
             .fetchSemanticsNode().config[SemanticsActions.CustomActions]
         screen.runOnIdle {
             assertFalse(actions.single { it.label == "Previous reading" }.action())
