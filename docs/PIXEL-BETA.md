@@ -40,3 +40,13 @@ adb shell 'getprop ro.build.id && getprop ro.build.version.preview_sdk && getpro
 On each new beta, verify a cable and a wireless pad, an 80% pause, a full charge, unplug, a denied notification permission, a CSV export and a return from Settings. Check the widget, tile, large text and TalkBack on the launcher. Use physical-device traces for frame pacing, idle drain and temperature. An emulator cannot establish those numbers.
 
 [Pixel hardware specifications](https://store.google.com/us/product/pixel_10_pro_specs?hl=en-US) · [Android 18 features](https://developer.android.com/about/versions/18/features) · [MemoryBudgetManager](https://developer.android.com/reference/android/app/MemoryBudgetManager) · [16 KB page sizes](https://developer.android.com/guide/practices/page-sizes)
+
+## Rerun on a newer preview
+
+In GitHub Actions, select **Pixel beta** and **Run workflow**. Enter the SDK image version, initially `38.0-beta1`. The version must have a Google APIs x86_64 image with 16 KB pages. The workflow checks the preview identifier and page size, then runs the actual activity and platform integration test on a Pixel 10 Pro XL emulator profile. The `battery-pixel-beta` artifact contains the device details and test results. This workflow uses read-only repository access and has no release or signing steps.
+
+To run just that test on an already booted, disposable emulator with the Android SDK installed, use the following command.
+
+```sh
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ua.olex.battery.PixelBetaTest
+```

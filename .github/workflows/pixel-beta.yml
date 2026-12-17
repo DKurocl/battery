@@ -1,0 +1,71 @@
+name: Pixel beta
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pixel-beta.yml'
+      - 'app/src/androidTest/java/ua/olex/battery/PixelBetaTest.kt'
+      - 'app/src/main/java/ua/olex/battery/PlatformSupport.kt'
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Android 18 SDK image version
+        default: '38.0-beta1'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  pixel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BETA_PLATFORM: ${{ inputs.platform || '38.0-beta1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install the 16 KB preview image and stable build SDKs
+        run: |
+          set -euo pipefail
+          [[ "$BETA_PLATFORM" =~ ^38\.[0-9]+-beta[1-9][0-9]*$ ]]
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          system_image="system-images;android-$BETA_PLATFORM;google_apis_ps16k;x86_64"
+          "$tools/sdkmanager" 'platforms;android-37.1' 'platforms;android-37.2' 'build-tools;37.0.0' emulator
+          "$tools/sdkmanager" --channel=3 "$system_image"
+          "$tools/avdmanager" create avd -n PixelBeta -k "$system_image" --device pixel_10_pro_xl <<< 'no'
+      - name: Boot Pixel 10 Pro XL profile
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          mkdir -p beta-evidence
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd PixelBeta -accel on -no-snapshot -no-window -no-audio \
+            -no-boot-anim -camera-back none -camera-front none -gpu swiftshader -memory 4096 -no-metrics \
+            > beta-evidence/emulator.log 2>&1 < /dev/null &
+          timeout 420 bash -c 'adb wait-for-device && until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell wm dismiss-keyguard
+          adb shell 'getprop ro.build.id; getprop ro.build.version.sdk_full; getprop ro.build.version.preview_sdk; getconf PAGE_SIZE; wm size; wm density' | tee beta-evidence/device.txt
+          test "$(adb shell getconf PAGE_SIZE)" = 16384
+          test "$(adb shell getprop ro.build.version.preview_sdk)" -gt 0
+      - name: Check startup, memory API, About and notification access
+        run: |
+          ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ua.olex.battery.PixelBetaTest
+      - name: Record diagnostic logs
+        if: always()
+        run: |
+          mkdir -p beta-evidence
+          timeout 20 adb logcat -d -b crash > beta-evidence/crash.log || true
+          timeout 10 adb emu kill || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: battery-pixel-beta
+          path: |
+            beta-evidence/
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
