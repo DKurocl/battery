@@ -43,6 +43,24 @@ class BatteryDataTest {
         assertNull(decodeReading(123, null, 100, null, null).sample.currentUa)
     }
 
+    @Test fun staleChargingStatusAfterUnplugDoesNotInventPower() {
+        val intent = Intent(Intent.ACTION_BATTERY_CHANGED)
+            .putExtra(BatteryManager.EXTRA_PLUGGED, 0)
+            .putExtra(BatteryManager.EXTRA_VOLTAGE, 5000)
+            .putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_CHARGING)
+        val stale = decodeReading(0, intent, 900_000, 850_000, null)
+        assertEquals(PlugType.NONE, stale.sample.plug)
+        assertEquals(BatteryState.UNKNOWN, stale.sample.state)
+        assertEquals(900_000, stale.sample.rawCurrentUa)
+        assertNull(stale.sample.currentUa)
+        assertNull(stale.averageCurrentUa)
+        assertNull(stale.sample.watts)
+        intent.putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_DISCHARGING)
+        val next = decodeReading(1000, intent, 900_000, 850_000, null)
+        assertEquals(BatteryState.DISCHARGING, next.sample.state)
+        assertEquals(-4.5, next.sample.watts)
+    }
+
     @Test fun schemaRoundTripsReadingsAndExportsQuotedCsv() = runBlocking {
         val app: Application = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(app, BatteryDatabase::class.java).build()

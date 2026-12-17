@@ -7,6 +7,7 @@ on:
       - 'app/src/main/java/ua/olex/battery/PlatformSupport.kt'
       - 'family/src/main/kotlin/ua/olex/family/Splash.kt'
       - 'gradle/libs.versions.toml'
+      - 'core/data/src/main/kotlin/ua/olex/battery/data/BatteryReader.kt'
   workflow_dispatch:
     inputs:
       platform:
@@ -80,6 +81,14 @@ jobs:
           adb shell dumpsys battery unplug
           adb shell dumpsys battery set level 64
           for theme in no yes; do
+            # Changing the emulator's plug does not change the reported status.
+            if [[ "$theme" == no ]]; then
+              adb shell dumpsys battery set status 3
+            else
+              adb shell dumpsys battery set ac 1
+              adb shell dumpsys battery set status 2
+            fi
+            adb shell dumpsys battery > "beta-evidence/battery-night-$theme.txt"
             adb shell cmd uimode night "$theme"
             adb shell am start -W -S -n ua.olex.battery/.MainActivity
             frame="beta-evidence/now-night-$theme.png"
