@@ -26,6 +26,10 @@ import ua.olex.battery.data.Reading
 import ua.olex.battery.data.SessionRow
 import ua.olex.battery.data.SessionStats
 import ua.olex.battery.model.BatteryState
+import ua.olex.battery.model.batteryReport
+import ua.olex.battery.model.ChargeBand
+import ua.olex.battery.model.ChargeLog
+import ua.olex.battery.model.MeasuredBand
 import ua.olex.battery.model.Capacity
 import ua.olex.battery.model.PlugType
 import ua.olex.battery.model.Sample
@@ -65,12 +69,27 @@ class BatteryGalleryTest {
         )
         val history = History(listOf(entry, earlier), Capacity(4970.0, 4800.0, 5160.0, 3), listOf(5160.0, 4800.0, 4970.0),
             listOf(row.startedAt - 25_920_000_000L, row.startedAt - 12_960_000_000L, row.startedAt))
+        val report = batteryReport(List(12) { index ->
+            val stamp = row.startedAt - index * 86_400_000L
+            val wireless = index % 2 == 0
+            val minutes = when {
+                index == 0 -> 57
+                wireless -> 42 + (index % 3 - 1) * 6
+                else -> 30 + index % 4
+            }
+            ChargeLog(stamp, stamp + minutes * 60_000L, 20, 80,
+                if (wireless) PlugType.WIRELESS else PlugType.AC,
+                ChargeBand.entries.map { band ->
+                    MeasuredBand(band, minutes * 1000L * (band.end - band.start), if (wireless) 38.5 else 34.2)
+                })
+        }, row.startedAt + 3_600_000L)
         compose.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, font.value)) {
                 FamilyTheme(dark = dark.value) {
                     BatteryScreen(
                         page = page.value,
+                        report = if (empty.value) null else report,
                         live = if (empty.value) Live(Reading(Sample(0, null, null), null, null, null))
                         else Live(current, trace, 18 * 60_000L, chargeTarget = 80),
                         history = if (empty.value) History() else history,
@@ -99,13 +118,13 @@ class BatteryGalleryTest {
             for (scale in listOf(1f, 2f)) {
                 for (target in Page.entries) render(target, theme, scale, false)
             }
-            for (target in listOf(Page.NOW, Page.HEALTH, Page.CHARGING, Page.CHARGERS, Page.DRAIN, Page.SESSION)) {
+            for (target in listOf(Page.NOW, Page.HEALTH, Page.CHARGING, Page.CHARGERS, Page.DRAIN, Page.SESSION, Page.INSIGHTS)) {
                 render(target, theme, 1f, true)
             }
         }
     }
 
-    /** The Now page in each state that has its own colour: charging (green), hot (red), low (red), Battery Saver (amber), plain battery (the wallpaper's tone). */
+    /** The Now page in each charging, thermal and power mode. */
     @Test fun rendersNowInEveryColourState() {
         val state = mutableStateOf(0)
         val dark = mutableStateOf(false)

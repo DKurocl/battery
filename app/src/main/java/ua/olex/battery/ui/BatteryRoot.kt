@@ -64,7 +64,7 @@ import ua.olex.family.PageScaffold
 import ua.olex.family.Surfaces
 
 internal enum class Page(val title: String) {
-    NOW("Now"), CHARGING("Charging"), HEALTH("Health"), SESSION("Session"),
+    NOW("Battery"), INSIGHTS("Battery insights"), CHARGING("Charging"), HEALTH("Health"), SESSION("Session"),
     CHARGERS("Charger check"), DRAIN("Drain"), SETTINGS("Settings"),
     CHARGE_SETTINGS("Charging"), UNITS("Units and capacity"), HISTORY_SETTINGS("History"), ABOUT("About"),
     TEMPERATURE("Temperature unit"), RETENTION("Keep history"), NOTIFICATION("Charge alert"),
@@ -182,7 +182,13 @@ internal fun BatteryRoot(modifier: Modifier = Modifier, initialTab: String? = nu
                         },
                     )
                 }
-                if (target in historyPages) {
+                if (target == Page.INSIGHTS) {
+                    val report by vm.report.collectAsStateWithLifecycle()
+                    LoadHost(report, messages, Modifier.fillMaxSize(),
+                        skeleton = { PageScaffold(target.title, back) { ReadingSkeleton() } },
+                        empty = { render(History()) },
+                        content = { BatteryPage(target, settings = settings, back = back, report = it) })
+                } else if (target in historyPages) {
                     val data by vm.history.collectAsStateWithLifecycle()
                     LoadHost(data, messages, Modifier.fillMaxSize(),
                         skeleton = { PageScaffold(target.title, if (target in topPages) null else back) { ReadingSkeleton() } },
@@ -249,6 +255,7 @@ internal fun BatteryPage(
     setHotWarning: (Boolean) -> Unit = {},
     setLiveCharging: (Boolean) -> Unit = {},
     openNotifications: (NotificationAccess) -> Unit = {},
+    report: ua.olex.battery.model.BatteryReport? = null,
 ) {
     val haptics = ua.olex.family.rememberHaptics()
     if (page == Page.TEMPERATURE || page == Page.RETENTION) {
@@ -273,7 +280,9 @@ internal fun BatteryPage(
             },
         ) {
             when (page) {
-                Page.NOW -> if (live.reading == null) ReadingSkeleton() else NowPage(live, settings, { haptics.tick(); go(Page.DRAIN) }, systemBattery)
+                Page.NOW -> if (live.reading == null) ReadingSkeleton() else NowPage(live, settings,
+                    { haptics.tick(); go(Page.INSIGHTS) }, { haptics.tick(); go(Page.DRAIN) }, systemBattery)
+                Page.INSIGHTS -> InsightsPage(report ?: ua.olex.battery.model.batteryReport(emptyList(), 0), settings.temperature)
                 Page.CHARGING -> ChargingPage(history, settings, { haptics.tick(); open(it) }) { haptics.tick(); go(Page.CHARGERS) }
                 Page.HEALTH -> HealthPage(history, reading ?: live.reading, settings) { edit(Edit.CAPACITY) }
                 Page.SESSION -> SessionPage(selected, points, settings) { edit(Edit.CHARGER) }
@@ -289,7 +298,7 @@ internal fun BatteryPage(
             }
         }
     }
-    if (page == Page.NOW || page in historyPages) InstrumentSurfaces(content = body) else body()
+    if (page == Page.NOW || page == Page.INSIGHTS || page in historyPages) InstrumentSurfaces(content = body) else body()
 }
 
 /** A page for the design gallery and tests: the page, and under a tab page the bar the host draws in the app. */
@@ -305,9 +314,10 @@ internal fun BatteryScreen(
     selected: HistoryEntry? = null,
     points: List<Sample> = emptyList(),
     editing: Edit? = null,
+    report: ua.olex.battery.model.BatteryReport? = null,
 ) {
     val inner: @Composable (Modifier) -> Unit = {
-        BatteryPage(page, it, live, reading, screenDrain, history, settings, selected, points)
+        BatteryPage(page, it, live, reading, screenDrain, history, settings, selected, points, report = report)
     }
     Box(modifier.fillMaxSize()) {
         if (page in topPages) Column(Modifier.fillMaxSize()) {

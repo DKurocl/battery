@@ -92,6 +92,15 @@ private fun CardPressDemo(damping: Float, stiffness: Float) {
 fun round2Topics(): List<Topic> {
     val cat = "Round 2: the new parts"
     return listOf(
+        Topic("r2.level", cat, "Level and summary", listOf(
+            Variant("Level") { _ -> ua.olex.family.FamilyLevel(.63f) },
+            Variant("Daily readings") { _ ->
+                var chosen by remember { mutableIntStateOf(6) }
+                ua.olex.family.FamilyBars(List(7) { ua.olex.family.FamilyBar((it + 1).toString(), "Day ${it + 1}", (it + 1) / 7f) }, chosen, { chosen = it })
+            },
+            Variant("Preparing a brief") { _ -> ua.olex.family.FamilyBrief(
+                heading = { androidx.compose.material3.Text("Summary") }, loading = true) {} },
+        )),
         Topic("r2.instruments", cat, "Instrument controls", listOf(
             Variant("Open the instrument and adjust the reading") { _ -> InstrumentControlsDemo() },
             Variant("Set a reference angle") { _ -> ReferenceMarkDemo() },

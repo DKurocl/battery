@@ -32,6 +32,10 @@ import ua.olex.battery.data.SessionRow
 import ua.olex.battery.data.SessionStats
 import ua.olex.battery.data.TemperatureUnit
 import ua.olex.battery.data.writeHistoryCsv
+import ua.olex.battery.model.BatteryReport
+import ua.olex.battery.model.ChargeLog
+import ua.olex.battery.model.batteryReport
+import ua.olex.battery.model.measureBands
 import ua.olex.battery.model.Capacity
 import ua.olex.battery.model.Drain
 import ua.olex.battery.model.LiveSampleWindow
@@ -107,6 +111,24 @@ internal class BatteryViewModel(application: Application) : AndroidViewModel(app
     }.flowOn(Dispatchers.Default)
 
     private val retry = MutableStateFlow(0)
+    // Only the report subscribes. New points in an open charge do not invalidate completed comparisons.
+    val report = retry.flatMapLatest {
+        dao.sessions().distinctUntilChanged().mapLatest { rows ->
+            var remaining = 40
+            val logs = rows.map { row ->
+                val bands = if (row.endedAt != null && remaining > 0) {
+                    remaining--
+                    measureBands(dao.comparisonSamples(row.id).map { it.toSample() }, row.plug)
+                } else emptyList()
+                ChargeLog(row.startedAt, row.endedAt, row.startLevel, row.endLevel, row.plug, bands)
+            }
+            val state: Load<BatteryReport> = Load.Ready(batteryReport(logs, System.currentTimeMillis()))
+            state
+        }.flowOn(Dispatchers.Default).catch {
+            emit(Load.Failed("Couldn’t read battery insights") { retry.value++ })
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), Load.Loading)
+
     val history = retry.flatMapLatest {
         combine(dao.sessions(), dao.statistics(), dao.chargers(), capacities) { sessions, stats, chargers, series ->
             val statsBySession = stats.associateBy { it.sessionId }

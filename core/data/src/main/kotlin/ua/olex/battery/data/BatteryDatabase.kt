@@ -136,6 +136,10 @@ interface BatteryDao {
     @Query("SELECT * FROM samples WHERE sessionId = :sessionId ORDER BY timeMs")
     fun samples(sessionId: Long): Flow<List<SampleRow>>
 
+    // At the normal cadence 1,440 points cover 12 hours, even for an overnight charge.
+    @Query("SELECT * FROM samples WHERE sessionId = :sessionId ORDER BY timeMs LIMIT 1440")
+    suspend fun comparisonSamples(sessionId: Long): List<SampleRow>
+
     @Query("SELECT * FROM samples WHERE sessionId = :sessionId ORDER BY timeMs DESC LIMIT 1")
     suspend fun lastSample(sessionId: Long): SampleRow?
 

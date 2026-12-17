@@ -9,6 +9,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performScrollTo
+import ua.olex.battery.ui.Brief
+import ua.olex.battery.ui.SummaryCard
+import ua.olex.battery.model.ChargeBand
+import ua.olex.battery.model.MeasuredBand
+import ua.olex.battery.model.ChargeLog
+import ua.olex.battery.model.batteryReport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -97,6 +104,64 @@ class InspectionTest {
         assertEquals(listOf("Stand"), history.chargers.map { it.name })
         assertEquals(1, history.hotSessions)
         assertEquals(0, history.sessionsAbove90)
+    }
+
+    @Test fun changeComparisonAndInspectOneDay() {
+        val now = 1_800_000_000_000L
+        val report = batteryReport(List(4) { i ->
+            val time = now - i * 86_400_000L
+            ChargeLog(time - 3_600_000, time, 20, 80, PlugType.AC, listOf(
+                MeasuredBand(ChargeBand.FULL, if (i == 0) 3_000_000 else 2_000_000, 36.0),
+                MeasuredBand(ChargeBand.TOP, 600_000, 34.0),
+            ))
+        }, now, java.time.ZoneOffset.UTC)
+        screen.setContent { FamilyTheme { BatteryScreen(Page.INSIGHTS, report = report) } }
+        screen.onNodeWithContentDescription("Mon, Jan 11", substring = true).performClick()
+        screen.onNodeWithText("Mon, Jan 11 ·", substring = true).assertIsDisplayed()
+        screen.onNodeWithText("Charging took longer than usual").performScrollTo().assertIsDisplayed()
+        screen.onNodeWithText("60% to 80%").performScrollTo().performClick()
+        screen.onNodeWithText("Charging took longer than usual").assertDoesNotExist()
+        screen.onNodeWithText("From 60% to 80%").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun nanoRequiresTapAndSeparateDownloadConsent() {
+        val requests = mutableListOf<Boolean>()
+        screen.setContent {
+            FamilyTheme {
+                SummaryCard(listOf("First fact", "Second fact")) { _, lines, download, _ ->
+                    requests += download
+                    if (download) Brief.Summary(lines.reversed()) else Brief.DownloadOffer
+                }
+            }
+        }
+        screen.runOnIdle { assertTrue(requests.isEmpty()) }
+        screen.onNodeWithText("Explain my battery usage").performClick()
+        screen.onNodeWithText("Download and summarize").assertIsDisplayed()
+        screen.runOnIdle { assertEquals(listOf(false), requests) }
+        screen.onNodeWithText("Download and summarize").performClick()
+        screen.onNodeWithText("Second fact").assertIsDisplayed()
+        screen.runOnIdle { assertEquals(listOf(false, true), requests) }
+    }
+
+    @Test fun cancellationStopsPendingSummaryAndNoResultIsInvented() {
+        var stopped = false
+        screen.setContent {
+            FamilyTheme {
+                SummaryCard(listOf("First fact", "Second fact")) { _, _, _, update ->
+                    update(Brief.Summarizing)
+                    try {
+                        kotlinx.coroutines.awaitCancellation()
+                    } finally {
+                        stopped = true
+                    }
+                }
+            }
+        }
+        screen.onNodeWithText("Explain my battery usage").performClick()
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithText("Explain my battery usage").assertIsDisplayed()
+        screen.onNodeWithText("First fact").assertDoesNotExist()
+        screen.runOnIdle { assertTrue(stopped) }
     }
 
     @Test fun hardwarePresetAndMemoryFallbackAreConservative() {

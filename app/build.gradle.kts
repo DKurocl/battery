@@ -27,6 +27,8 @@ android {
     // The UI is English: library strings in the other 80-odd languages only filled resources.arsc, which ships uncompressed.
     androidResources { localeFilters += "en" }
     packaging {
+        // Compress DEX in the standalone download. Keep native libraries directly mapped and aligned.
+        dex.useLegacyPackaging = true
         // Licence texts, Kotlin's reflection tables and library version stamps: nothing in the app reads them at run time.
         resources.excludes += listOf("META-INF/androidx/**/LICENSE.txt", "META-INF/*.version", "kotlin/**/*.kotlin_builtins", "kotlin/*.kotlin_builtins")
     }
@@ -56,6 +58,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.work.runtime)
     implementation(libs.room.runtime)
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(platform(libs.compose.bom))

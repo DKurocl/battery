@@ -66,7 +66,7 @@ fun Session.averageWatts(): Double? {
     return intervals.sumOf { it.first } / intervals.sumOf { it.second }
 }
 
-private fun List<Double>.median(): Double {
+internal fun List<Double>.median(): Double {
     val ordered = sorted()
     return (ordered[(size - 1) / 2] + ordered[size / 2]) / 2
 }
